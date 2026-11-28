@@ -246,6 +246,155 @@ class DdcFailureTests(unittest.TestCase):
         self.assertFalse(s.contrast.ok)
 
 
+class HdrOrderTests(unittest.TestCase):
+    def test_profile_switches_hdr_before_writing_levels(self) -> None:
+        hw = _Hardware()
+        screens = [_screen(1, "A", "", hdr=False)]
+        calls: list[str] = []
+
+        def set_hdr(key: str, enable: bool | None) -> None:
+            calls.append(f"hdr:{key}:{enable}")
+
+        def set_on(s, feature, value, delta):  # noqa: ANN001, ANN202
+            calls.append(f"{feature.value}:{value}")
+            return value
+
+        with mock.patch.object(hw, "topology", lambda: screens), mock.patch.object(
+            hw, "set_hdr", set_hdr
+        ), mock.patch.object(hw, "_set_level_on", set_on):
+            errors = hw.apply_settings({"path1": {"hdr": True, "brightness": 30, "contrast": 60}})
+        hw._pool.shutdown()
+        self.assertEqual(errors, {})
+        self.assertEqual(calls, ["hdr:path1:True", "brightness:30", "contrast:60"])
+
+    def test_several_screens_switch_hdr_before_any_level_is_written(self) -> None:
+        hw = _Hardware()
+        screens = [_screen(1, "A", "", hdr=False), _screen(2, "B", "", hdr=True), _screen(3, "C", "", hdr=None)]
+        calls: list[str] = []
+
+        def set_on(s, feature, value, delta):  # noqa: ANN001, ANN202
+            calls.append(f"{s.key}:{feature.value}")
+            return value
+
+        plan = {
+            "path1": {"hdr": True, "brightness": 30},
+            "path2": {"hdr": False, "brightness": 40},
+            "path3": {"hdr": True, "brightness": 50},  # no HDR support: levels only
+        }
+        with mock.patch.object(hw, "topology", lambda: screens), mock.patch.object(
+            hw, "set_hdr", lambda key, enable: calls.append(f"hdr:{key}")
+        ), mock.patch.object(hw, "_wait_for_hdr_settle", lambda *_: calls.append("settle")), mock.patch.object(
+            hw, "_set_level_on", set_on
+        ):
+            errors = hw.apply_settings(plan)
+        hw._pool.shutdown()
+        self.assertEqual(errors, {})
+        self.assertEqual(calls[:3], ["hdr:path1", "hdr:path2", "settle"])
+        self.assertCountEqual(calls[3:], ["path1:brightness", "path2:brightness", "path3:brightness"])
+
+    def test_failed_hdr_switch_on_one_screen_still_applies_the_others(self) -> None:
+        hw = _Hardware()
+        screens = [_screen(1, "A", "", hdr=False), _screen(2, "B", "", hdr=False)]
+        written: list[str] = []
+
+        def set_hdr(key: str, enable: bool | None) -> None:
+            if key == "path1":
+                raise Win32Error("refused")
+
+        def set_on(s, feature, value, delta):  # noqa: ANN001, ANN202
+            written.append(s.key)
+            return value
+
+        with mock.patch.object(hw, "topology", lambda: screens), mock.patch.object(
+            hw, "set_hdr", set_hdr
+        ), mock.patch.object(hw, "_wait_for_hdr_settle", lambda *_: None), mock.patch.object(
+            hw, "_set_level_on", set_on
+        ):
+            errors = hw.apply_settings({k: {"hdr": True, "brightness": 30} for k in ("path1", "path2")})
+        hw._pool.shutdown()
+        self.assertEqual(errors, {"path1": ["HDR: refused"]})
+        self.assertCountEqual(written, ["path1", "path2"])
+
+    def test_set_levels_waits_for_settle_before_reading_the_topology(self) -> None:
+        hw = _Hardware()
+        calls: list[str] = []
+
+        def topology() -> list:
+            calls.append("topology")
+            return [_screen(1, "A", ""), _screen(2, "B", "")]
+
+        with mock.patch.object(hw, "topology", topology), mock.patch.object(
+            hw, "_wait_for_hdr_settle", lambda *_: calls.append("settle")
+        ), mock.patch.object(hw, "_set_level_on", lambda s, f, v, d: v):
+            hw.set_levels(["path1", "path2"], Feature.BRIGHTNESS, 30, None)
+        hw._pool.shutdown()
+        self.assertEqual(calls[:2], ["settle", "topology"])
+
+    def test_background_refresh_waits_for_settle_before_reading(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        calls: list[str] = []
+
+        def topology() -> list:
+            calls.append("topology")
+            return []
+
+        with mock.patch.object(hw, "topology", topology), mock.patch.object(
+            hw, "_wait_for_hdr_settle", lambda preemptible: calls.append(f"settle:{preemptible}")
+        ):
+            hw.snapshot(preemptible=True)
+        self.assertEqual(calls, ["settle:True", "topology"])
+
+    def test_refresh_waiting_for_settle_yields_to_a_user_command(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        hw._settled_at = time.monotonic() + 60
+        hw.preempt.set()  # a user command is waiting
+        with self.assertRaises(screens_mod._Preempted):
+            hw._wait_for_hdr_settle(preemptible=True)
+
+    def test_level_write_waits_until_hdr_switch_has_settled(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        hw._settled_at = 100.0
+        with mock.patch.object(screens_mod.time, "monotonic", lambda: 98.5), mock.patch.object(
+            screens_mod.time, "sleep"
+        ) as sleep:
+            hw._wait_for_hdr_settle()
+        sleep.assert_called_once_with(1.5)
+
+    def test_level_write_does_not_wait_without_a_recent_hdr_switch(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        with mock.patch.object(screens_mod.time, "sleep") as sleep:
+            hw._wait_for_hdr_settle()
+        sleep.assert_not_called()
+
+    def test_hdr_switch_starts_the_settle_window(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        screen = _screen(1, "A", "", hdr=False)
+        on = screens_mod.displayconfig.HdrState(True, True, True, False, 10, True)
+        with mock.patch.object(hw, "topology", lambda: [screen]), mock.patch.object(
+            screens_mod.displayconfig, "set_hdr"
+        ), mock.patch.object(screens_mod.displayconfig, "get_hdr_state", lambda *_: on), mock.patch.object(
+            screens_mod.time, "monotonic", lambda: 50.0
+        ):
+            hw.set_hdr("path1", True)
+        self.assertEqual(hw._settled_at, 50.0 + screens_mod.HDR_SETTLE)
+
+    def test_unchanged_hdr_does_not_start_the_settle_window(self) -> None:
+        hw = _Hardware()
+        hw._pool.shutdown()
+        screen = _screen(1, "A", "", hdr=True)
+        with mock.patch.object(hw, "topology", lambda: [screen]), mock.patch.object(
+            screens_mod.displayconfig, "set_hdr"
+        ) as set_hdr:
+            hw.set_hdr("path1", True)
+        set_hdr.assert_not_called()
+        self.assertEqual(hw._settled_at, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
 

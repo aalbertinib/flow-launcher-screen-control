@@ -44,6 +44,10 @@ STALE_OK = 120.0
 STALE_WAIT = 1.5
 """How long to wait for a refresh before falling back to an older snapshot."""
 WRITE_TIMEOUT = 10.0
+HDR_SETTLE = 2.0
+"""Seconds to leave the screens alone after an HDR switch. Windows reports the new
+state before the monitor has re-synced its signal; brightness or contrast written
+during that blank is lost or replaced by the monitor's own value for the new mode."""
 
 
 class Feature(enum.Enum):
@@ -232,6 +236,8 @@ class _Hardware:
         # VCP maximum per (screen, code). Fixed per monitor, so absolute writes
         # can skip the read that would otherwise precede them.
         self._vcp_max: dict[tuple[str, int], int] = {}
+        # Monotonic time before which a level write would land in an HDR re-sync.
+        self._settled_at = 0.0
 
     def _edid(self, device_path: str) -> edid.EdidInfo | None:
         if device_path not in self._edid_cache:
@@ -304,6 +310,9 @@ class _Hardware:
         return screens
 
     def snapshot(self, preemptible: bool = False) -> list[Screen]:
+        # Reading a monitor that is still re-syncing after an HDR switch returns
+        # stale values or no answer, which would be remembered as a failure.
+        self._wait_for_hdr_settle(preemptible)
         screens = self.topology()
         internal_levels: dict[str, int] | None = None
         internal_error: str | None = None
@@ -389,6 +398,7 @@ class _Hardware:
     ) -> dict[str, int | Win32Error]:
         """Apply a change to several screens in parallel. Never raises per screen."""
 
+        self._wait_for_hdr_settle()  # before the topology: handles can change in a re-sync
         by_key = {s.key: s for s in self.topology()}
 
         def one(key: str) -> int | Win32Error:
@@ -409,8 +419,21 @@ class _Hardware:
             raise result
         return result
 
+    def _wait_for_hdr_settle(self, preemptible: bool = False) -> None:
+        """Block until the last HDR switch has settled (global: a mode change can
+        re-sync every screen on the GPU, not only the one switched)."""
+        remaining = self._settled_at - time.monotonic()
+        if remaining <= 0:
+            return
+        if preemptible:
+            if self.preempt.wait(remaining):
+                raise _Preempted
+        else:
+            time.sleep(remaining)
+
     def _set_level_on(self, s: Screen, feature: Feature, value: int | None, delta: int | None) -> int:
         key = s.key
+        self._wait_for_hdr_settle()
         if s.internal:
             if feature is Feature.CONTRAST:
                 raise Win32Error("Built-in displays do not expose a contrast control")
@@ -450,6 +473,28 @@ class _Hardware:
         by_key = {s.key: s for s in self.topology()}
         errors: dict[str, list[str]] = {key: [] for key in plan}
 
+        # HDR first, one screen at a time: the switch reconfigures the displays and
+        # makes the monitor load its own levels for the new mode, which would undo
+        # any brightness or contrast written before it.
+        switched = False
+        for key, settings in plan.items():
+            want = settings.get("hdr")
+            s = by_key.get(key)
+            if want is None or s is None or not (s.hdr and s.hdr.supported):
+                continue
+            if s.hdr.enabled != bool(want):
+                try:
+                    self.set_hdr(key, bool(want))
+                    switched = True
+                except Win32Error as e:
+                    errors[key].append(f"HDR: {e.message}")
+        if switched:
+            # The settle window runs from the last switch, so every switched screen
+            # (and any other the GPU re-synced with it) is back before the levels.
+            # Modes and handles may have changed: read them again afterwards.
+            self._wait_for_hdr_settle()
+            by_key = {s.key: s for s in self.topology()}
+
         def levels(key: str) -> None:
             s = by_key.get(key)
             if s is None:
@@ -466,17 +511,6 @@ class _Hardware:
 
         for f in [self._pool.submit(levels, key) for key in plan]:
             f.result()
-        # HDR changes reconfigure the displays: one at a time, after the DDC work.
-        for key, settings in plan.items():
-            want = settings.get("hdr")
-            s = by_key.get(key)
-            if want is None or s is None or not (s.hdr and s.hdr.supported):
-                continue
-            if s.hdr.enabled != bool(want):
-                try:
-                    self.set_hdr(key, bool(want))
-                except Win32Error as e:
-                    errors[key].append(f"HDR: {e.message}")
         return {k: v for k, v in errors.items() if v}
 
     def set_hdr(self, key: str, enable: bool | None) -> displayconfig.HdrState:
@@ -485,8 +519,9 @@ class _Hardware:
         if state is None or not state.supported:
             raise Win32Error(f"{s.name} does not support HDR")
         target = (not state.enabled) if enable is None else enable
-        if target != state.enabled:
-            displayconfig.set_hdr(s.adapter_id, s.target_id, target, state.modern_api)
+        if target == state.enabled:
+            return state
+        displayconfig.set_hdr(s.adapter_id, s.target_id, target, state.modern_api)
         # Windows applies the change asynchronously; poll briefly for it.
         deadline = time.monotonic() + 3.0
         new_state = state
@@ -495,6 +530,9 @@ class _Hardware:
             if new_state.enabled == target:
                 break
             time.sleep(0.1)
+        # Any level write that follows (this plan, or the user's next command)
+        # waits for the monitor to finish re-syncing.
+        self._settled_at = time.monotonic() + HDR_SETTLE
         return new_state
 
 
