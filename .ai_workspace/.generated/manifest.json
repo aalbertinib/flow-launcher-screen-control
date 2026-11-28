@@ -1,0 +1,472 @@
+{
+  "framework": "icm-ai-framework",
+  "framework_version": "1.4.0",
+  "composed": "2026-11-28",
+  "chain": [
+    "core:core",
+    "domain:software-engineering",
+    "stack:speckit"
+  ],
+  "layers": [
+    {
+      "layer": "core:core",
+      "origin": "framework"
+    },
+    {
+      "layer": "domain:software-engineering",
+      "origin": "framework"
+    },
+    {
+      "layer": "stack:speckit",
+      "origin": "framework"
+    }
+  ],
+  "files": {
+    ".ai_workspace/CONTEXT.md": {
+      "sha": "e4d66535bff3b7c6ed5da28bd3dbfa20aeba6d6c7a8b4c3a8ca5d1336d7d1728",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/README.md": {
+      "sha": "7181a4f6e2d444431d26a6b340601141cb238ab59229051728a4fafec7cfa4df",
+      "from": "core:core",
+      "kind": "seed"
+    },
+    ".ai_workspace/bin/icm-statusline.sh": {
+      "sha": "c9214dd3c5e4b5b5c7e5fa6a783a25e5cb05b1b610fe576fda81defa59f5d404",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".ai_workspace/bin/icm.sh": {
+      "sha": "4cdba151ff6d5bfc3995dff6d7518b0a38229100f39b1d130783655e878dedec",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".ai_workspace/code-health/CONTEXT.md": {
+      "sha": "f7e6d56a6ad0043cce9c993bf5e070d23f56f456573f66ba7e6086da0977a4e6",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/code-health/references/engineering-standards.md": {
+      "sha": "23840e52a734030bfdefef8b70b92053f5365d31320e581bffc3456c0bd5b70a",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/code-health/stages/01_inventory/CONTEXT.md": {
+      "sha": "e10203392ee1ecf33a7f12360bd86833ce00e18fbee45ca53632ec5ead4fc68a",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/code-health/stages/02_findings/CONTEXT.md": {
+      "sha": "189acd7ba5a782abbcd25fe791dcd9120bd4633875e1a59abf58e3a3d6fc57e3",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/code-health/stages/03_apply/CONTEXT.md": {
+      "sha": "c788f6f8096a38f9e6090b3120a6bd61580eb6b6f9c976fce4145967a3926b43",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/CONTEXT.md": {
+      "sha": "dadecaa1e80ed83771851c85d7957e1e78fa3f68e50a28293ca3526aea2f8393",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/01_spec/CONTEXT.md": {
+      "sha": "da74f943747bd5d876197f4a3fbfd06c5ab2add754d42b34dc15c1fe6652e89e",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/references/git-hygiene.md": {
+      "sha": "1355e4bb350a2801b70fe6a1dee551bb73a1663f08b6e6a7f6599f7e85e7bca4",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".ai_workspace/references/model.md": {
+      "sha": "df194419ff698a9a8cf0356dab69e3c7f118a607b1dfb2e61c9734064fda5d9e",
+      "from": "model:claude",
+      "kind": "managed"
+    },
+    ".ai_workspace/references/prompt-and-role.md": {
+      "sha": "c82c6c6b063b4a5feea24003104981d5d6b470ecbf9de33c2a4b0b915458c40a",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".ai_workspace/references/review.md": {
+      "sha": "ede329acbbd2680d6474bb92a105a682783bf8233abe06b2c320c7afa676b290",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".ai_workspace/references/verification.md": {
+      "sha": "1da82657a5eb9e4e41ad6f3fc26e7eee3c52aa7f69efcff660282b518c8f07e5",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/agents/context-scout.md": {
+      "sha": "58d38f4c6776c0416ef8baf72bb765460835d6acf3beeb2c87fe7b0c3e54db3b",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/agents/icm-adapter.md": {
+      "sha": "d6e4c3f013839b24ffd14dae2e4dd3d572c734e962435c95cd60df412fd21d98",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/agents/icm-council-member.md": {
+      "sha": "356f27f2b3d314183c6b53a205b240093b7eaed80828871cd7af3104b4c092c6",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/agents/spec-designer.md": {
+      "sha": "ad18a6bebd6368ce4b990fa5f795e0bf97fa8137a1676ab504201f0d35cf5619",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-context.sh": {
+      "sha": "28d6ecea2c322a58f4824533c5672f9182969cc0d63218b907b51f9fd6d7fd20",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-lib.sh": {
+      "sha": "d9807219ffe77ea06790831764de404211a2c4574b15fbdd435cd2c6359ec49f",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-lint-on-edit.sh": {
+      "sha": "0aa029b1a5a96df5f814912325b87cad592efc946f560d9124ed4f780c1379b6",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-stop-gate.sh": {
+      "sha": "31f8ed1589180ff6ceee66704c4719577787297309ba4316f4a5531205a27b96",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-sync.sh": {
+      "sha": "c3c4bfe0bec95d3529a9136bda0dc477ce316f37fcf020a716a496bb460a317d",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-telemetry.sh": {
+      "sha": "ee15b1f962f98df80b9d2b5c623a3365565af18f44159ed1e25b3b7cdf4d5ab1",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/stage-write-guard.sh": {
+      "sha": "17b164637facd574f1ea0094b31b654f73fba660f29e8bd0a86f33f6686b2cd8",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/rules/engineering/dependencies.md": {
+      "sha": "bb8ffe8c24a8b887c5aaa8a4cea8574a85ecd4340590be021e3e00156a5fb17b",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/rules/engineering/public-api.md": {
+      "sha": "4acc27ea517bbc21ec2dfaeee21936a74ad5da8323eae8b275fc211f5c9e05d4",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/rules/engineering/testing.md": {
+      "sha": "fb0214c9a32c6b0aee1966b43b0b85b0e855ef78c244b4955ec3e50974e6ed25",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/rules/general/secrets-and-privacy.md": {
+      "sha": "6bea2406bb0eee40ca7b210f925ff8b0a67d846b3d20458a53852ed842599bae",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/rules/general/writing.md": {
+      "sha": "8adca2bcd6b369b998ac3eff572e70f10f6136e9b0381c91c7082090198d4072",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-adapt/SKILL.md": {
+      "sha": "e7dd902f1b5c55f34e450d5b6d26843fcad51383e60c153965444bab7c1f0619",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-agents/SKILL.md": {
+      "sha": "58d0a2cad6d79b00fe094864c2baf5bd2b0b04794447a3f7dd2b0ab99e84659a",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-audit/SKILL.md": {
+      "sha": "62cbfbebf43afb82fb5100acbc0fce15793901d1e75ecfcc1a2742eab95b51a7",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-check/SKILL.md": {
+      "sha": "997a81ac8dacd4ab5e31a73f22b0a9a5788a70c04f13801800d21c95df69b43d",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-connect/SKILL.md": {
+      "sha": "dd199bf1504c10439299414426582c598e62162850b6a690f173f92dc01e4223",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-council/SKILL.md": {
+      "sha": "eab44ac815062a003c61ea01c0e3a54eb48a55ab1176324a6b194c4e32375eb5",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-diff/SKILL.md": {
+      "sha": "c5bf89ae8fd27e770206fc9456f3b95556fbaf9abcf4099a2ec65935fb0a2ab5",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-doctor/SKILL.md": {
+      "sha": "51bd796cb8831729be0e44e55785d62ba7638d81b48b055cdefd20749f83a13c",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-help/SKILL.md": {
+      "sha": "794f55b21bd518ab1bd174dcf463a3741245b17cb3c176cb191db9267548d483",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-overview/SKILL.md": {
+      "sha": "ed6c5cecaba74bd42536457c207f54e5162ab409ad91bbfd9c452023d971d9ca",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-report/SKILL.md": {
+      "sha": "95390270e7f6606c15b34dbbb46145f12065871fd13a135cf77e2225b8486fdb",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-start/SKILL.md": {
+      "sha": "a468047fa5e0527061b63d1e15bd682a8c9587dcaf1e1700962eff3e8bfac752",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-status/SKILL.md": {
+      "sha": "a23b4d93cc88e1a07b74b22ff03287a6a622bb73294e3d2844cd192b5f38cf37",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-sync/SKILL.md": {
+      "sha": "8e6ff6229124e00bd05f233bbd5b8c4ee6324467f60334a39640ad283cf4f3a4",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-tutorial/SKILL.md": {
+      "sha": "9a03a7d573da4fcd4cdbd1711e9a05d462b164693fd0edbb6c409e425bbb08ea",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-vars/SKILL.md": {
+      "sha": "a80463aa6dcf8f357b6f0f04900c674af0b0201e67fd58ec256c84b58ad5acce",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-verify/SKILL.md": {
+      "sha": "7451f7cf55e47bd55d12ff0aa642ef1db592d0a82e96763f33e7ce509adafe53",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm/SKILL.md": {
+      "sha": "171610ccb8866847fdd2a1f2b85aea3ea59a034c5d1b4c5f4f90f79948ace6f1",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/orchestrate/SKILL.md": {
+      "sha": "abf4d71ce10a99a9c270470a17fd774d0fd74baadc4e6e0dc8f16a84f48c9080",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/rule-capture/SKILL.md": {
+      "sha": "12466d2684de59839617def63dde21bb46d41adf7b5c4ff34ca6c5aee69c57b4",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-01-inventory/SKILL.md": {
+      "sha": "54c608741614f4961f18fffef0f70757432b33ec977c348f1b359f7e3580c899",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-01-spec/SKILL.md": {
+      "sha": "4be4aa7066dd63dae13bd6ede6d609a15773568531ce26a0587c186f2edfa27d",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-02-findings/SKILL.md": {
+      "sha": "8c0f1df1c75e4ffda78aa402f4ce6472f7b290b4a9bf48d7c22d81190b1dd45a",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-03-apply/SKILL.md": {
+      "sha": "38a229624942795e390c64109a949ad5ec05716c71152085d469a65c970f7e53",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/workflows/icm-review.js": {
+      "sha": "b1932facecbbc8e014411a2ee6dd69618458db5faffaf45f8c45149f41d1132f",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    "CLAUDE.md": {
+      "sha": "0d2b767db3633d11a7ec34373789cdbec493e2fcbfeda09c9f09001f0921834d",
+      "from": "core:core",
+      "kind": "seed",
+      "src_sha": "d0a6fae345cc2ac6f51517ba13d88da7c321ec684f6517bc49af165f1a361c2a"
+    },
+    ".ai_workspace/brownfield/CONTEXT.md": {
+      "sha": "9463447b96dd0a566079cd4000efff29cebdbe21c29398829e24b248760acde5",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/brownfield/stages/01_scan/CONTEXT.md": {
+      "sha": "cdeecd6e7ca681b2e227a1d5b744266c32eed679e07be69805220f1c3cec40ae",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/brownfield/stages/02_baseline/CONTEXT.md": {
+      "sha": "911fd66306ee11295561aa6c72a6fff0efc9f54692e64de24aa15fa678d36463",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/brownfield/stages/03_migrate/CONTEXT.md": {
+      "sha": "6ac2763702ce73c457e536686707b35070828cdeeff747233d26f4e5854903f0",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/brownfield/stages/04_drift/CONTEXT.md": {
+      "sha": "a7fb10aee8b660a39c5d1517b7899dfb3ecfddbe610a6bd1653772b925bda48a",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/bugfix/CONTEXT.md": {
+      "sha": "08af211859e6bda0a887f5467935399ca2ac656b243ea2d8bb3221f07b9fc32c",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/bugfix/stages/01_reproduce/CONTEXT.md": {
+      "sha": "1fd405e4950b08607041c14396a1bfe009b99d88222ba54eac620cd87a40113a",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/bugfix/stages/02_fix/CONTEXT.md": {
+      "sha": "7bab63757e25736f39bc11b6ade1b44a5fd568f7088e09e2587542ea1b763c09",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/00_constitution/CONTEXT.md": {
+      "sha": "3f5506966b18e6e3490bb4ac2a0a33547d662355081ff0f79a955525c07105e9",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/02_plan/CONTEXT.md": {
+      "sha": "a67b6ca11d454804ef6b9333e8642a00930063ccdd731b080f7177db66ef0ee2",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/03_tasks/CONTEXT.md": {
+      "sha": "df72afd565a347e5c9997d374f0bd05312d1dfd9dad0893ed260a18b1f63454b",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/04_implement/CONTEXT.md": {
+      "sha": "87bc7c260347ae3d500c5656c153ceb3e2ee654f8858444004cb483027bca20f",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".ai_workspace/feature/stages/05_verify/CONTEXT.md": {
+      "sha": "b8ba9243730ec62af7554b24d94d53460359f8c211cc003b8f0f947ade9c7484",
+      "from": "stack:speckit",
+      "kind": "seed"
+    },
+    ".claude/agents/spec-extractor.md": {
+      "sha": "5cad54fc099a03fc2da2b6d2327bf34e827feaa9d5302abe321b562ce9733907",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/rules/speckit/artifacts.md": {
+      "sha": "35a0bbf82df11f284e277b9ae46b16aab91f1c031b1dccfe260369336cbc4715",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-extract/SKILL.md": {
+      "sha": "ac81ac90709aa50681faa73bda820b92c27c11929ab6b97741dc872f33f01024",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-spec/SKILL.md": {
+      "sha": "193c349ee0f05c5a119d1aef064111a0e00628f2e4f1049976cf03ab674c0c95",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-00-constitution/SKILL.md": {
+      "sha": "8b1b1ca7c4bed95a086c3aaa353307e286136ce9f45493cb41fcfe6206221094",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-01-reproduce/SKILL.md": {
+      "sha": "e2db857280d4ec58c30444f0fa23a319e1081231d734e0616e3356c79dba7869",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-02-fix/SKILL.md": {
+      "sha": "790e0352c6c7bc8e804e206de3bd3266d4df58225cd6daba3d8b698dc1a28b1b",
+      "from": "domain:software-engineering",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-02-plan/SKILL.md": {
+      "sha": "2f32869596c11628f909844da497f70b7ebe0afd958cd68518d4b5301aa896fb",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-03-tasks/SKILL.md": {
+      "sha": "429c96fdb066f3a2f73593c9dfbe3000830ffdb4ddec8315daf354e9852c4111",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-04-implement/SKILL.md": {
+      "sha": "4f9174d906ad2a86526c24f9ee4f93b7eba8c5b97754dfa0fd0a0084b5b1cd15",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".claude/skills/stage-05-verify/SKILL.md": {
+      "sha": "b0409638d26cf968adf2667bd8e356f7c457ac4f3553467435ad433bc95255a9",
+      "from": "stack:speckit",
+      "kind": "managed"
+    },
+    ".ai_workspace/references/architecture.md": {
+      "sha": "6ca814fec9a8885359fd2d4877df0ceae709700e84d47dc592742f80599f93ba",
+      "from": "domain:software-engineering",
+      "kind": "seed"
+    },
+    ".ai_workspace/references/code-mode.md": {
+      "sha": "213666f58af7578c94640240f462f8ed6d4992fb8ba8557d5070b2b5e02edf09",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/hooks/icm-improve-nudge.sh": {
+      "sha": "bbaafce3dbf017b8467c59c6a83b63f2d8cbc5ef0626730ddad0309866cdf6d2",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-health/SKILL.md": {
+      "sha": "96d8d91971e516d62cf974009340d022eb78098eb06a366b3f460e0b99b67e7e",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-improve/SKILL.md": {
+      "sha": "dbae0f98133eae5cec1de99c0f9f701eeb179290aa0820465363cd997398d339",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-retro/SKILL.md": {
+      "sha": "b1604f51a8af93e78bed03c916510a6824c12b2029390af1f0afbf650d52f15a",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/icm-stages.json": {
+      "sha": "c94055270a350d67f7a33243de2666d089b32d73879818bfba002a62a5e612b2",
+      "from": "composed",
+      "kind": "stages"
+    }
+  }
+}

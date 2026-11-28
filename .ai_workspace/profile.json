@@ -1,0 +1,29 @@
+{
+  "framework": "icm-ai-framework",
+  "framework_version": "1.4.0",
+  "model": "claude",
+  "layers": [
+    "core",
+    "software-engineering",
+    "speckit",
+    {
+      "use": "user",
+      "optional": true
+    }
+  ],
+  "vars": {
+    "PROJECT_NAME": "ScreenControl",
+    "PROJECT_ONE_LINER": "A Flow Launcher plugin (keyword `sc`) for brightness, contrast and HDR on every screen, with profiles, nicknames, undo, a settings panel and on-screen identification. Python, Windows only.",
+    "BUILD_CMD": "python build_plugin.py ScreenControl.zip",
+    "TEST_CMD": "python -m unittest discover -s tests -t .",
+    "LINT_CMD": "python -m compileall -q main.py build_plugin.py screen_control tools tests",
+    "SRC_ROOT": "screen_control",
+    "TEST_ROOT": "tests",
+    "ROLE": "A senior Python engineer on ScreenControl, a Flow Launcher plugin that drives monitor hardware through Win32 (DDC/CI, display configuration, WMI)",
+    "ROLE_ASSUMPTIONS": "The plugin runs inside Flow Launcher's own Python (embedded 3.11 by default) on Windows only: standard library plus the pure-Python wheels bundled in lib/ — never a compiled package. Real monitors answer DDC/CI slowly, partly or not at all, in ways a mock does not show: say when a change was not tried on real hardware. Tests use unittest, not pytest."
+  },
+  "exclude": [],
+  "version_scheme": 3,
+  "framework_surface": "20c181442ac769268c975c237a2b5341068c2f7593669a48283ea72607821477",
+  "composed": "2026-11-28"
+}

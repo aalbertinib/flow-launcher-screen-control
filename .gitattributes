@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# ICM: hooks and the launcher run under bash, which fails on CRLF line endings
+.claude/hooks/*.sh text eol=lf
+.ai_workspace/bin/*.sh text eol=lf
