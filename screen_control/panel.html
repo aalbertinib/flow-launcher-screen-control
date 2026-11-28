@@ -108,10 +108,12 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 8px; box-shadow: var(--shadow); max-width: min(680px, calc(100% - 32px)); opacity: 0; pointer-events: none; transition: opacity .15s; white-space: pre-line; }
 #toast.show { opacity: 1; }
 #toast.error { background: var(--danger); color: #fff; }
+#toast.busy::before { content: ""; display: inline-block; width: .9em; height: .9em; margin-right: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 #offline { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 88%, transparent); display: none; place-items: center; text-align: center; padding: 16px; }
 #offline.show { display: grid; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } #toast.busy::before { animation: none; } }
 @media (forced-colors: active) {
   .seg button[aria-pressed="true"], .btn.primary { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .list button[aria-current="true"] { outline: 2px solid Highlight; }
@@ -178,6 +180,17 @@ function toast(text, error) {
   el.textContent = text; el.className = "show" + (error ? " error" : "");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.className = "", error ? 6000 : 2600);
 }
+// Stays up while a slow request runs (an HDR switch); the next toast or done() replaces it.
+function working(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text; el.className = "show busy";
+  clearTimeout(toastTimer);
+  return () => { if (el.textContent === text && el.className === "show busy") el.className = ""; };
+}
+const switchesHdr = (settingsByKey) => screens().some(s => {
+  const v = settingsByKey[s.key] ?? settingsByKey[s.id] ?? settingsByKey["*"];
+  return s.hdr && v && v.hdr != null && v.hdr !== s.hdr.enabled;
+});
 
 async function api(path, body, opts) {
   const init = { method: body === undefined ? "GET" : "POST", headers: { "X-Token": token }, ...(opts || {}) };
@@ -463,14 +476,17 @@ function useCurrent() {
 async function tryIt() {
   try {
     S.tried = snapshot(true);
-    const res = await api("/api/apply", { settings: S.draft.settings });
+    const done = switchesHdr(S.draft.settings) ? working("Applying… switching HDR first, the screens may go dark for a moment") : () => {};
+    let res;
+    try { res = await api("/api/apply", { settings: S.draft.settings }); } finally { done(); }
     S.state = res.state; render();
     toast(res.errors.length ? "Applied with errors:\n" + res.errors.join("\n") : "Applied (not saved)", !!res.errors.length);
   } catch (e) { toast(e.message, true); }
 }
 async function undoTry() {
-  try { const res = await api("/api/apply", { plan: S.tried }); S.tried = null; S.state = res.state; render(); toast("Back to the previous values"); }
-  catch (e) { toast(e.message, true); }
+  const done = switchesHdr(S.tried) ? working("Undoing… switching HDR back, the screens may go dark for a moment") : () => {};
+  try { const res = await api("/api/apply", { plan: S.tried }); done(); S.tried = null; S.state = res.state; render(); toast("Back to the previous values"); }
+  catch (e) { done(); toast(e.message, true); }
 }
 
 function duplicate() {
@@ -533,9 +549,9 @@ function renderScreens() {
         h("button", { "aria-pressed": s.hdr.enabled === v ? "true" : "false", "data-fk": `hdr:${s.key}:${v}`, onclick: async (e) => {
           if (s.hdr.enabled === v) return;
           for (const b of e.target.parentElement.children) b.disabled = true;
-          toast("Switching HDR… the screen may flicker");
-          try { const res = await api("/api/apply", { plan: { [s.key]: { hdr: v } } }); S.state = res.state; render(); if (res.errors.length) toast(res.errors.join("\n"), true); }
-          catch (e) { toast(e.message, true); }
+          const done = working(`Switching HDR ${v ? "on" : "off"} — ${s.title}… the screen may go dark for a moment`);
+          try { const res = await api("/api/apply", { plan: { [s.key]: { hdr: v } } }); done(); S.state = res.state; render(); if (res.errors.length) toast(res.errors.join("\n"), true); }
+          catch (e) { done(); toast(e.message, true); }
         } }, text))), h("span")) : h("div", { class: "hint" }, "HDR not supported");
     return h("article", { class: "card screen" },
       h("div", { class: "head" }, h("span", { class: "chip", style: `background:${s.color}` }, s.number),

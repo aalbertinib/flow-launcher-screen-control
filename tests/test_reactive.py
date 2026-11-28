@@ -13,6 +13,7 @@ from screen_control.feedback import Feedback, merge_restore
 from screen_control.query_parser import Action, parse_query, profile_name_problem
 from screen_control.results import (
     DeleteProfileResult,
+    HdrResult,
     LevelResult,
     NameResult,
     ProfileResult,
@@ -219,7 +220,18 @@ class _FakeService:
                 out[s.key] = new
         return out
 
+    async def set_hdr(self, key, enable):  # noqa: ANN001, ANN201
+        self.on_write(f"hdr:{key}")
+        s = next(s for s in self.list if s.key == key)
+        state = replace(s.hdr, enabled=not s.hdr.enabled if enable is None else enable)
+        self._set(key, hdr=state)
+        return state
+
+    def on_write(self, what: str) -> None:
+        """Hook for tests: called as each write starts."""
+
     async def apply_settings(self, plan):  # noqa: ANN001, ANN201
+        self.on_write("apply")
         self.applied.append(plan)
         for key, settings in plan.items():
             for feature in Feature:
@@ -251,6 +263,75 @@ def _plugin(tmp: str, text: str):  # noqa: ANN202
 def _run(result, plugin):  # noqa: ANN001, ANN202
     result.plugin = plugin
     return asyncio.run(result.callback())
+
+
+def _banners_during_writes(plugin) -> list[tuple[str, str | None, bool]]:  # noqa: ANN001
+    """(write, banner title, busy) as each hardware write starts."""
+    seen: list[tuple[str, str | None, bool]] = []
+    plugin.service.on_write = lambda what: seen.append(
+        (what, plugin.feedback and plugin.feedback.title, bool(plugin.feedback and plugin.feedback.busy))
+    )
+    return seen
+
+
+class WorkingBannerTests(unittest.TestCase):
+    def test_profile_switching_hdr_shows_a_busy_banner_while_it_applies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc movie")
+            seen = _banners_during_writes(plugin)
+            _run(ProfileResult("movie", {"*": {"hdr": True, "brightness": 80}}, SCREENS), plugin)
+            self.assertEqual(seen, [("apply", "Applying profile “movie”", True)])
+            self.assertFalse(plugin.feedback.busy)
+            self.assertEqual(plugin.feedback.title, "Applied profile “movie”")
+
+    def test_profile_without_hdr_change_shows_no_busy_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc gaming")
+            seen = _banners_during_writes(plugin)
+            _run(ProfileResult("gaming", CUSTOM["gaming"], SCREENS), plugin)
+            self.assertEqual(seen, [("apply", None, False)])
+
+    def test_hdr_on_several_screens_shows_which_one_is_switching(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc hdr on")
+            both_off = [replace(s, hdr=replace(s.hdr, enabled=False)) for s in SCREENS]
+            plugin.service.list = both_off
+            seen = _banners_during_writes(plugin)
+            _run(HdrResult(both_off, True), plugin)
+            self.assertEqual(
+                [(w, busy) for w, _, busy in seen], [("hdr:path1", True), ("hdr:path2", True)]
+            )
+            self.assertTrue(seen[0][1].endswith("(1 of 2)"))
+            self.assertTrue(seen[1][1].endswith("(2 of 2)"))
+            self.assertEqual(plugin.feedback.title, "HDR on — 2 screens")
+
+    def test_undo_switching_hdr_back_shows_a_busy_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc movie")
+            _run(ProfileResult("movie", {"*": {"hdr": True}}, SCREENS), plugin)
+            plugin.service.list = [replace(s, hdr=replace(s.hdr, enabled=True)) for s in plugin.service.list]
+            seen = _banners_during_writes(plugin)
+            _run(UndoResult(), plugin)
+            self.assertEqual(seen, [("apply", "Undoing", True)])
+            self.assertFalse(plugin.feedback.busy)
+
+    def test_failed_switch_does_not_leave_the_busy_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc movie")
+
+            async def broken(plan):  # noqa: ANN001, ANN202
+                raise RuntimeError("driver gone")
+
+            plugin.service.apply_settings = broken
+            with self.assertRaises(RuntimeError):
+                _run(ProfileResult("movie", {"*": {"hdr": True}}, SCREENS), plugin)
+            self.assertIsNone(plugin.feedback)
+
+    def test_busy_banner_is_drawn_in_progress_and_cannot_be_undone(self) -> None:
+        busy = Feedback("Switching HDR — Screen 1", "Please wait", "sc hdr on", busy=True)
+        first = rows("hdr on", feedback=busy)[0]
+        self.assertEqual(first.title, "… Switching HDR — Screen 1")
+        self.assertNotIsInstance(first, UndoResult)
 
 
 class ActionFeedbackTests(unittest.TestCase):
