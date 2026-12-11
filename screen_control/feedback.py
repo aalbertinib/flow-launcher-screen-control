@@ -26,6 +26,8 @@ class Feedback:
     """Screen settings that undo the action ({screen key: settings}, as for profiles)."""
     undo: Callable[[], Awaitable[tuple[str, str | None]]] | None = None
     """Undo for actions on saved data; returns (message, query to show or None)."""
+    busy: bool = False
+    """The action is still running (an HDR switch): shown as in progress, not undoable."""
     at: float = field(default_factory=time.monotonic)
 
     @property

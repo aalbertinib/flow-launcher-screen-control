@@ -50,6 +50,9 @@ class CleanSettingsTests(unittest.TestCase):
         raw = {"*": {"brightness": 150, "hdr": False}, "id1": {"contrast": 49.6}, "id2": {}}
         self.assertEqual(clean_settings(raw), {"*": {"brightness": 100, "hdr": False}, "id1": {"contrast": 50}})
 
+    def test_huge_numbers_are_clamped_not_a_crash(self) -> None:
+        self.assertEqual(clean_settings({"*": {"brightness": 10**400, "contrast": -(10**400)}}), {"*": {"brightness": 100, "contrast": 0}})
+
     def test_rejects_bad_input(self) -> None:
         nan = float("nan")
         for raw in ([], {"*": 5}, {"*": {"brightness": "50"}}, {"*": {"hdr": 1}}, {"*": {"brightness": True}}, {"*": {"contrast": nan}}):

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import TYPE_CHECKING, Unpack
 
 from flogin import ExecuteResponse, Glyph, ProgressBar, Result, ResultConstructorKwargs
@@ -57,6 +59,8 @@ _GLYPHS = {
 }
 GLYPH_DONE = Glyph("\ue73e", GLYPH_FONT)  # check mark
 GLYPH_UNDO = Glyph("\ue7a7", GLYPH_FONT)
+GLYPH_BUSY = Glyph("\ue895", GLYPH_FONT)  # sync arrows: an action still running
+HDR_WAIT_HINT = "Please wait: the screen may go dark for a moment"
 GLYPH_SETTINGS = Glyph("\ue713", GLYPH_FONT)  # gear
 SUBTITLE_FIT = 72
 """Characters that fit in a subtitle at Flow's default width; longer ones get a tooltip."""
@@ -190,11 +194,35 @@ class _PluginResult(Result["ScreenControlPlugin"]):
             sub = _was(restore, screens or [])
         self.plugin.feedback = Feedback(title, sub, where, restore=restore, undo=undo)
 
-    async def _before(self, screens: list[Screen]) -> list[Screen]:
+    @contextlib.asynccontextmanager
+    async def _working(
+        self, title: str = "", sub: str = "", *, show: bool = True
+    ) -> AsyncIterator[Callable[[str, str], Awaitable[None]]]:
+        """Show an in-progress banner on this list while a slow action (an HDR
+        switch) runs. Yields ``step(title, sub)`` to show or update it; with a
+        ``title`` it is shown at once. With ``show`` false, ``step`` does nothing.
+        A banner still busy when the action ends (it reported nothing) is removed."""
+        assert self.plugin is not None
+        plugin, where = self.plugin, self._query_text()
+
+        async def step(title: str, sub: str = "") -> None:
+            if show:
+                plugin.feedback = Feedback(title, sub, where, busy=True)
+                await self._requery()
+
+        if title:
+            await step(title, sub)
+        try:
+            yield step
+        finally:
+            if plugin.feedback is not None and plugin.feedback.busy:
+                plugin.feedback = None
+
+    async def _before(self, screens: list[Screen], fresh: bool = False) -> list[Screen]:
         """Latest known values of ``screens`` (to undo a change), else the shown ones."""
         assert self.plugin is not None
         try:
-            current = {s.key: s for s in await self.plugin.service.screens()}
+            current = {s.key: s for s in await self.plugin.service.screens(fresh=fresh)}
         except Win32Error:
             current = {}
         return [current.get(s.key, s) for s in screens]
@@ -335,23 +363,34 @@ class HdrResult(_PluginResult):
         assert self.plugin is not None
         failures: list[str] = []
         changed: list[Screen] = []
-        before = await self._before(self.screens)
-        for screen in before:
-            try:
-                state = await self.plugin.service.set_hdr(screen.key, self.enable)
-            except Win32Error as e:
-                log.warning("HDR change on %s failed: %s", screen.name, e)
-                failures.append(f"{screen.title}: {e.message}")
-                continue
-            wanted = (not (screen.hdr and screen.hdr.enabled)) if self.enable is None else self.enable
-            if state.enabled != wanted:
-                failures.append(f"{screen.title}: Windows did not apply the change")
-            elif screen.hdr and screen.hdr.enabled != wanted:
-                changed.append(screen)
+        before = await self._before(self.screens, fresh=True)
+        switching = [
+            s.key for s in before
+            if s.hdr and s.hdr.supported and (self.enable is None or s.hdr.enabled != self.enable)
+        ]
+        async with self._working(show=bool(switching)) as step:
+            for screen in before:
+                if screen.key in switching:
+                    n = switching.index(screen.key) + 1
+                    of = f" ({n} of {len(switching)})" if len(switching) > 1 else ""
+                    await step(f"Switching HDR — {screen.title}{of}", HDR_WAIT_HINT)
+                try:
+                    state = await self.plugin.service.set_hdr(screen.key, self.enable)
+                except Win32Error as e:
+                    log.warning("HDR change on %s failed: %s", screen.name, e)
+                    failures.append(f"{screen.title}: {e.message}")
+                    continue
+                wanted = (not (screen.hdr and screen.hdr.enabled)) if self.enable is None else self.enable
+                if state.enabled != wanted:
+                    failures.append(f"{screen.title}: Windows did not apply the change")
+                elif screen.hdr and screen.hdr.enabled != wanted:
+                    changed.append(screen)
         if failures:
             await self._notify("HDR change failed:\n" + "\n".join(failures))
         if changed:
-            restore = {s.key: current_settings(s, ("hdr",)) for s in changed}
+            # Levels too: the monitor loads its own for the new mode, and undo must
+            # not leave them (or a later change made in that mode) in the old one.
+            restore = {s.key: current_settings(s) for s in changed}
             states = {not (s.hdr and s.hdr.enabled) for s in changed}
             what = f"HDR {'on' if states.pop() else 'off'}" if len(states) == 1 else "HDR switched"
             scope = changed[0].title if len(changed) == 1 else f"{len(changed)} screens"
@@ -400,6 +439,20 @@ def profile_plan(profile: dict, screens: list[Screen]) -> dict[str, dict]:
     return {k: v for k, v in plan.items() if v}
 
 
+def hdr_switches(plan: dict[str, dict], screens: list[Screen]) -> list[Screen]:
+    """Screens whose HDR state ``plan`` would change (the slow, flickering part)."""
+    return [
+        s for s in screens
+        if s.key in plan and plan[s.key].get("hdr") is not None
+        and s.hdr is not None and s.hdr.supported and s.hdr.enabled != bool(plan[s.key]["hdr"])
+    ]
+
+
+def _switching_sub(switching: list[Screen]) -> str:
+    which = switching[0].title if len(switching) == 1 else f"{len(switching)} screens"
+    return f"Switching HDR on {which}, then brightness and contrast · {HDR_WAIT_HINT}"
+
+
 class ProfileResult(_PluginResult):
     def __init__(
         self, name: str, profile: dict, screens: list[Screen], **kwargs: Unpack[ResultConstructorKwargs]
@@ -411,10 +464,18 @@ class ProfileResult(_PluginResult):
 
     async def callback(self) -> ExecuteResponse:
         assert self.plugin is not None
-        before = await self._before(self.screens)
+        before = await self._before(self.screens, fresh=True)
         plan = profile_plan(self.profile, before)
-        restore = {s.key: current_settings(s, tuple(plan[s.key])) for s in before if s.key in plan}
-        errors = await self.plugin.service.apply_settings(plan)
+        switching = hdr_switches(plan, before)
+        # A screen switching HDR loads its own levels for the new mode: undo restores all of them.
+        restore = {
+            s.key: current_settings(s) if s in switching else current_settings(s, tuple(plan[s.key]))
+            for s in before if s.key in plan
+        }
+        async with self._working(
+            f"Applying profile “{self.name}”", _switching_sub(switching), show=bool(switching)
+        ):
+            errors = await self.plugin.service.apply_settings(plan)
         if errors:
             await self._notify_errors(f"Profile '{self.name}' applied with errors", errors, self.screens)
         if plan and restore != {k: {x: v for x, v in plan[k].items() if x in restore[k]} for k in restore}:
@@ -435,7 +496,7 @@ class SaveProfileResult(_PluginResult):
 
     async def callback(self) -> ExecuteResponse:
         assert self.plugin is not None
-        current = await self.plugin.service.screens(max_age=0)  # fresh values, not the cache
+        current = await self.plugin.service.screens(fresh=True)  # not the cache
         settings: dict[str, dict] = {}
         for s in current:
             entry: dict = {}
@@ -525,7 +586,9 @@ class UndoResult(_PluginResult):
                 screens = await self.plugin.service.screens()
             except Win32Error:
                 screens = []
-            errors = await self.plugin.service.apply_settings(feedback.restore)
+            switching = hdr_switches(feedback.restore, screens)
+            async with self._working("Undoing", _switching_sub(switching), show=bool(switching)):
+                errors = await self.plugin.service.apply_settings(feedback.restore)
             if errors:
                 await self._notify_errors("Could not undo everything", errors, screens)
             message = "Undone: back to the previous values"

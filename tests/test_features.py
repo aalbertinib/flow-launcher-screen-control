@@ -111,6 +111,17 @@ class StoreTests(unittest.TestCase):
                 self.assertEqual(again.backup.exists(), True)
                 self.assertIn("Gaming", json.loads(again.path.read_text(encoding="utf-8"))["profiles"])
 
+    def test_hand_edited_values_are_clamped_or_ignored_not_fatal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "screen_control.json").write_text(
+                '{"nicknames": [], "profiles": {"Big": {"*": {"brightness": 1' + "0" * 400 + ', "contrast": -5,'
+                ' "hdr": "yes"}, "x": 3}, "Odd": 7}}',
+                encoding="utf-8",
+            )
+            profiles = Store(Path(tmp)).profiles()
+        self.assertEqual(profiles["Big"], {"*": {"brightness": 100, "contrast": 0}})
+        self.assertEqual(profiles["Odd"], {})
+
     def test_a_crash_before_the_file_is_back_keeps_the_settings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(Path(tmp))

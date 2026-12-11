@@ -15,6 +15,7 @@ from .results import (
     ICON_ERROR,
     ICON_HDR,
     ICON_IDENTIFY,
+    GLYPH_BUSY,
     GLYPH_DONE,
     GLYPH_SETTINGS,
     GLYPH_UNDO,
@@ -135,7 +136,9 @@ def _suggest(b: _Builder, partial: str, profiles: dict[str, dict], screens: list
 
 def _feedback(b: _Builder, feedback: Feedback) -> None:
     """The banner reporting the last action, on the list it was picked from."""
-    if feedback.can_undo:
+    if feedback.busy:
+        b.add(InfoResult(title=f"… {feedback.title}", sub=feedback.sub, icon=ICON_APP, glyph=GLYPH_BUSY))
+    elif feedback.can_undo:
         sub = f"{feedback.sub} · Enter: undo" if feedback.sub else "Enter: undo"
         b.add(UndoResult(title=f"✓ {feedback.title}", sub=sub, icon=ICON_APP, glyph=GLYPH_UNDO,
                          title_tooltip="Enter: undo this change"))

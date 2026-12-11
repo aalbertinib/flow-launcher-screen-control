@@ -44,6 +44,16 @@ STALE_OK = 120.0
 STALE_WAIT = 1.5
 """How long to wait for a refresh before falling back to an older snapshot."""
 WRITE_TIMEOUT = 10.0
+HDR_SETTLE = 3.5
+"""Seconds to leave the screens alone after an HDR switch. Windows reports the new
+state before the monitor has re-synced its signal; brightness or contrast written
+during that blank is lost or replaced by the monitor's own value for the new mode.
+Measured: an FQ320 (WAM, DP) answered corrupted DDC/CI 2 s after the switch and
+cleanly at 3 s; an LG UltraGear (HDMI) loaded its own levels for the new mode ~1.5 s after."""
+HDR_VERIFY_AFTER = 1.0
+"""After writing levels to a screen whose HDR just switched, read them back this much
+later and write again if the monitor replaced them with its own."""
+HDR_RECHECK_AFTER = 0.3
 
 
 class Feature(enum.Enum):
@@ -232,6 +242,8 @@ class _Hardware:
         # VCP maximum per (screen, code). Fixed per monitor, so absolute writes
         # can skip the read that would otherwise precede them.
         self._vcp_max: dict[tuple[str, int], int] = {}
+        # Monotonic time before which a level write would land in an HDR re-sync.
+        self._settled_at = 0.0
 
     def _edid(self, device_path: str) -> edid.EdidInfo | None:
         if device_path not in self._edid_cache:
@@ -301,9 +313,12 @@ class _Hardware:
                     ),
                 )
             )
-        return screens
+        return _unique_identities(screens)
 
     def snapshot(self, preemptible: bool = False) -> list[Screen]:
+        # Reading a monitor that is still re-syncing after an HDR switch returns
+        # stale values or no answer, which would be remembered as a failure.
+        self._wait_for_hdr_settle(preemptible)
         screens = self.topology()
         internal_levels: dict[str, int] | None = None
         internal_error: str | None = None
@@ -347,6 +362,7 @@ class _Hardware:
         skip = self._ddc_skip_reason(s.key)
         if skip:
             return replace(s, brightness=Level(error=skip), contrast=Level(error=skip))
+        transient = False
         try:
             with self._physical_handle(s) as handle:
                 levels: dict[Feature, Level] = {}
@@ -359,6 +375,7 @@ class _Hardware:
                         levels[feature] = Level(_to_percent(cur, mx))
                     except ddc.DdcError as e:
                         levels[feature] = Level(error=e.message)
+                        transient = ddc.is_transient(e.code)
                         if feature is Feature.BRIGHTNESS:
                             # Silent on the first feature (every DDC monitor has
                             # brightness): it is not answering at all, so don't
@@ -368,7 +385,9 @@ class _Hardware:
         except Win32Error as e:
             levels = {f: Level(error=e.message) for f in Feature}
 
-        if not any(level.ok for level in levels.values()):
+        if transient:
+            pass  # garbled or re-syncing (an HDR switch made outside): ask again next time
+        elif not any(level.ok for level in levels.values()):
             # Remember total failures so we don't stall every keystroke on them.
             self._ddc_failures[s.key] = (time.monotonic(), levels[Feature.BRIGHTNESS].error or "")
         else:
@@ -389,6 +408,7 @@ class _Hardware:
     ) -> dict[str, int | Win32Error]:
         """Apply a change to several screens in parallel. Never raises per screen."""
 
+        self._wait_for_hdr_settle()  # before the topology: handles can change in a re-sync
         by_key = {s.key: s for s in self.topology()}
 
         def one(key: str) -> int | Win32Error:
@@ -409,8 +429,21 @@ class _Hardware:
             raise result
         return result
 
+    def _wait_for_hdr_settle(self, preemptible: bool = False) -> None:
+        """Block until the last HDR switch has settled (global: a mode change can
+        re-sync every screen on the GPU, not only the one switched)."""
+        remaining = self._settled_at - time.monotonic()
+        if remaining <= 0:
+            return
+        if preemptible:
+            if self.preempt.wait(remaining):
+                raise _Preempted
+        else:
+            time.sleep(remaining)
+
     def _set_level_on(self, s: Screen, feature: Feature, value: int | None, delta: int | None) -> int:
         key = s.key
+        self._wait_for_hdr_settle()
         if s.internal:
             if feature is Feature.CONTRAST:
                 raise Win32Error("Built-in displays do not expose a contrast control")
@@ -447,26 +480,14 @@ class _Hardware:
     def apply_settings(self, plan: dict[str, dict]) -> dict[str, list[str]]:
         """Apply {screen key: {"brightness", "contrast", "hdr"}}; return errors per key."""
 
+        self._wait_for_hdr_settle()  # an earlier switch may still be re-syncing
         by_key = {s.key: s for s in self.topology()}
         errors: dict[str, list[str]] = {key: [] for key in plan}
 
-        def levels(key: str) -> None:
-            s = by_key.get(key)
-            if s is None:
-                errors[key].append("no longer connected")
-                return
-            for feature in Feature:
-                value = plan[key].get(feature.value)
-                if value is None:
-                    continue
-                try:
-                    self._set_level_on(s, feature, int(value), None)
-                except Win32Error as e:
-                    errors[key].append(f"{feature.value}: {e.message}")
-
-        for f in [self._pool.submit(levels, key) for key in plan]:
-            f.result()
-        # HDR changes reconfigure the displays: one at a time, after the DDC work.
+        # HDR first, one screen at a time: the switch reconfigures the displays and
+        # makes the monitor load its own levels for the new mode, which would undo
+        # any brightness or contrast written before it.
+        switched: set[str] = set()
         for key, settings in plan.items():
             want = settings.get("hdr")
             s = by_key.get(key)
@@ -475,9 +496,63 @@ class _Hardware:
             if s.hdr.enabled != bool(want):
                 try:
                     self.set_hdr(key, bool(want))
+                    switched.add(key)
                 except Win32Error as e:
                     errors[key].append(f"HDR: {e.message}")
+        if switched:
+            # The settle window runs from the last switch, so every switched screen
+            # (and any other the GPU re-synced with it) is back before the levels.
+            # Modes and handles may have changed: read them again afterwards.
+            self._wait_for_hdr_settle()
+            by_key = {s.key: s for s in self.topology()}
+
+        def levels(key: str) -> None:
+            s = by_key.get(key)
+            if s is None:
+                errors[key].append("no longer connected")
+                return
+            written: dict[Feature, int] = {}
+            for feature in Feature:
+                value = plan[key].get(feature.value)
+                if value is None:
+                    continue
+                try:
+                    written[feature] = self._set_level_on(s, feature, int(value), None)
+                except Win32Error as e:
+                    errors[key].append(f"{feature.value}: {e.message}")
+            if key in switched and written and not s.internal:
+                errors[key].extend(self._rewrite_if_replaced(s, written))
+
+        for f in [self._pool.submit(levels, key) for key in plan]:
+            f.result()
         return {k: v for k, v in errors.items() if v}
+
+    def _rewrite_if_replaced(self, s: Screen, written: dict[Feature, int]) -> list[str]:
+        """Levels just written to a screen whose HDR switched: write again any the
+        monitor replaced with its own for the new mode. Returns errors."""
+        time.sleep(HDR_VERIFY_AFTER)
+        errors = []
+        for feature, value in written.items():
+            try:
+                if abs(self._read_level(s, feature) - value) <= 1:
+                    continue
+                log.info("%s replaced its %s after the HDR switch, writing it again", s.name, feature.value)
+                self._set_level_on(s, feature, value, None)
+                time.sleep(HDR_RECHECK_AFTER)
+                held = self._read_level(s, feature)
+            except Win32Error as e:
+                # The write itself went through; a monitor still busy re-syncing may not answer reads.
+                log.info("Could not check %s of %s after the HDR switch: %s", feature.value, s.name, e)
+                continue
+            if abs(held - value) > 1:
+                # Seen on an LG UltraGear: contrast is fixed in HDR, writes are accepted and ignored.
+                errors.append(f"{feature.value}: the monitor keeps its own value in this HDR mode ({held}%)")
+        return errors
+
+    def _read_level(self, s: Screen, feature: Feature) -> int:
+        with self._physical_handle(s) as handle:
+            current, maximum = ddc.get_vcp(handle, feature.vcp_code)
+        return _to_percent(current, maximum)
 
     def set_hdr(self, key: str, enable: bool | None) -> displayconfig.HdrState:
         s = self._find(key)
@@ -485,8 +560,9 @@ class _Hardware:
         if state is None or not state.supported:
             raise Win32Error(f"{s.name} does not support HDR")
         target = (not state.enabled) if enable is None else enable
-        if target != state.enabled:
-            displayconfig.set_hdr(s.adapter_id, s.target_id, target, state.modern_api)
+        if target == state.enabled:
+            return state
+        displayconfig.set_hdr(s.adapter_id, s.target_id, target, state.modern_api)
         # Windows applies the change asynchronously; poll briefly for it.
         deadline = time.monotonic() + 3.0
         new_state = state
@@ -495,6 +571,9 @@ class _Hardware:
             if new_state.enabled == target:
                 break
             time.sleep(0.1)
+        # Any level write that follows (this plan, or the user's next command)
+        # waits for the monitor to finish re-syncing.
+        self._settled_at = time.monotonic() + HDR_SETTLE
         return new_state
 
 
@@ -527,6 +606,13 @@ class _PhysicalHandle:
     def __exit__(self, *exc: object) -> None:
         if self._cm is not None:
             self._cm.__exit__(None, None, None)
+
+
+def _unique_identities(screens: list[Screen]) -> list[Screen]:
+    """Two monitors whose EDIDs give the same serial would share nicknames and profile
+    entries, so one would get the other's settings: those fall back to their port."""
+    seen = [s.identity for s in screens]
+    return [replace(s, identity=s.key) if seen.count(s.identity) > 1 else s for s in screens]
 
 
 def _pnp_from_path(device_path: str) -> str | None:
@@ -630,9 +716,16 @@ class ScreenService:
         # Coalesce concurrent refreshes (Flow fires a query per keystroke).
         if self._pending is None or self._pending.done():
             # With values already on screen, this refresh may yield to user commands.
-            self._pending = self._submit(self._hw.snapshot, self._cache is not None)
-            self._pending.add_done_callback(self._store_snapshot)
+            self._pending = asyncio.ensure_future(self._refresh(self._cache is not None))
+            self._pending.add_done_callback(_consume_exception)
         return self._pending
+
+    async def _refresh(self, preemptible: bool) -> list[Screen]:
+        # Stored here, not in a done-callback: a waiter can resume before the
+        # callback runs, and the next query would then find no cache.
+        screens = await self._submit(self._hw.snapshot, preemptible)
+        self._cache = (time.monotonic(), screens)
+        return screens
 
     def warm_up(self) -> None:
         """Read the screens now and keep them fresh in the background."""
@@ -653,8 +746,10 @@ class ScreenService:
             except Exception:
                 log.debug("Background refresh failed", exc_info=True)
 
-    async def screens(self, max_age: float = CACHE_TTL) -> list[Screen]:
-        return [self._decorate(s) for s in await self._raw_screens(max_age)]
+    async def screens(self, max_age: float = CACHE_TTL, *, fresh: bool = False) -> list[Screen]:
+        """``fresh``: wait for a new read instead of answering from a recent cache
+        (values to save or to undo to); still falls back to the cache if it is slow."""
+        return [self._decorate(s) for s in await self._raw_screens(0 if fresh else max_age, fresh)]
 
     def _decorate(self, s: Screen) -> Screen:
         nickname = self.nickname_for(s.stable_id)
@@ -666,36 +761,32 @@ class ScreenService:
         finally:
             self.invalidate()
 
-    async def _raw_screens(self, max_age: float = CACHE_TTL) -> list[Screen]:
+    async def _raw_screens(self, max_age: float = CACHE_TTL, fresh: bool = False) -> list[Screen]:
         cache = self._cache
         age = time.monotonic() - cache[0] if cache else None
         if cache and age is not None and age < max_age:
             return cache[1]
 
         pending = self._start_refresh()
-        if cache and age is not None and age < STALE_OK:
+        if not fresh and cache and age is not None and age < STALE_OK:
             # Recent enough: answer now, the refresh lands for the next keystroke.
             return cache[1]
 
         # Old or no values: wait for fresh ones, but never long when we have
         # something to show (a stuck monitor must not freeze the list).
-        timeout = STALE_WAIT if cache else READ_TIMEOUT
+        timeout = STALE_WAIT if cache and not fresh else READ_TIMEOUT
         try:
             return await asyncio.wait_for(asyncio.shield(pending), timeout)
         except _Preempted:
-            assert cache is not None  # only refreshes with values to fall back on yield
-            return cache[1]
+            if cache:
+                return cache[1]
+            # The cache was dropped (a write) after this refresh started: read again.
+            return await asyncio.wait_for(asyncio.shield(self._start_refresh()), READ_TIMEOUT)
         except asyncio.TimeoutError:
             if cache:
                 log.info("Screen refresh is slow, showing values from %.0f s ago", time.monotonic() - cache[0])
                 return cache[1]
             raise Win32Error("The screens took too long to answer") from None
-
-    def _store_snapshot(self, fut: asyncio.Future[list[Screen]]) -> None:
-        if fut.cancelled():
-            return
-        if fut.exception() is None:
-            self._cache = (time.monotonic(), fut.result())
 
     def invalidate(self) -> None:
         self._cache = None

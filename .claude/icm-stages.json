@@ -1,0 +1,97 @@
+{
+  "//": "Composed by `icm compose` from the active layers. Refreshed while untouched; once HAND-TUNED, compose leaves it alone and writes .ai_workspace/.generated/icm-stages.suggested.json when the layers change. Narrow every allowlist to the real area: a stage whose writes are `**` is a stage with no boundary.",
+  "01_inventory": {
+    "writes": [
+      ".ai_workspace/code-health/stages/01_inventory/output/**"
+    ]
+  },
+  "02_findings": {
+    "writes": [
+      ".ai_workspace/code-health/stages/02_findings/output/**"
+    ]
+  },
+  "03_apply": {
+    "writes": [
+      "screen_control/**",
+      "tests/**",
+      ".ai_workspace/code-health/stages/03_apply/output/**"
+    ]
+  },
+  "01_reproduce": {
+    "writes": [
+      "tests/**",
+      ".ai_workspace/bugfix/stages/01_reproduce/output/**"
+    ]
+  },
+  "02_fix": {
+    "writes": [
+      "screen_control/**",
+      ".ai_workspace/bugfix/stages/02_fix/output/**"
+    ]
+  },
+  "00_constitution": {
+    "writes": [
+      ".specify/memory/constitution.md"
+    ]
+  },
+  "01_spec": {
+    "writes": [
+      ".specify/feature.json",
+      "{feature}/spec.md",
+      "{feature}/checklists/**"
+    ]
+  },
+  "02_plan": {
+    "writes": [
+      "{feature}/plan.md",
+      "{feature}/research.md",
+      "{feature}/data-model.md",
+      "{feature}/quickstart.md",
+      "{feature}/contracts/**"
+    ]
+  },
+  "03_tasks": {
+    "writes": [
+      "{feature}/tasks.md"
+    ]
+  },
+  "04_implement": {
+    "writes": [
+      "screen_control/**",
+      "tests/**",
+      "{feature}/tasks.md"
+    ]
+  },
+  "05_verify": {
+    "writes": [
+      ".ai_workspace/feature/stages/05_verify/output/**",
+      "{feature}/tasks.md"
+    ]
+  },
+  "01_scan": {
+    "writes": [
+      ".ai_workspace/brownfield/stages/01_scan/output/**"
+    ]
+  },
+  "02_baseline": {
+    "writes": [
+      ".specify/memory/constitution.md",
+      ".ai_workspace/brownfield/stages/02_baseline/output/**"
+    ]
+  },
+  "03_migrate": {
+    "writes": [
+      ".specify/feature.json",
+      "{feature}/spec.md",
+      "{feature}/plan.md",
+      "{feature}/tasks.md",
+      "{feature}/extract.json",
+      ".ai_workspace/brownfield/stages/03_migrate/output/**"
+    ]
+  },
+  "04_drift": {
+    "writes": [
+      ".ai_workspace/brownfield/stages/04_drift/output/**"
+    ]
+  }
+}

@@ -23,6 +23,7 @@ __all__ = (
     "VCP_CONTRAST",
     "DdcError",
     "describe_error",
+    "is_transient",
     "PhysicalMonitor",
     "get_vcp",
     "open_physical_monitors",
@@ -132,6 +133,11 @@ def describe_error(code: int, vcp_code: int | None = None) -> str:
     if code == _INVALID_VALUE:
         return "The monitor reported an invalid value for this setting"
     return _NOT_RESPONDING
+
+
+def is_transient(code: int | None) -> bool:
+    """A failure that says the monitor is busy or re-syncing, not that it lacks DDC/CI."""
+    return code is not None and (code & 0xFFFFFFFF) in _GARBLED_CODES | _GONE_CODES
 
 
 @dataclass(frozen=True)

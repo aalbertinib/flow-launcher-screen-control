@@ -32,7 +32,8 @@ screen_control.json
 *.pem
 *.key
 *.pfx
-.claude/
+.claude/settings.local.json
+.claude/worktrees/
 .vscode/
 .idea/
 *.code-workspace
@@ -40,3 +41,13 @@ screen_control.json
 # Windows
 Thumbs.db
 desktop.ini
+
+# ICM: per-session stage marker and regenerable exports
+.ai_workspace/.active-stage
+.ai_workspace/.generated/export/
+.ai_workspace/.generated/framework-root
+.ai_workspace/.generated/layers-stamp
+.ai_workspace/.generated/connect/
+.ai_workspace/.generated/connect.json
+.ai_workspace/.generated/overview.html
+.ai_workspace/.generated/state/

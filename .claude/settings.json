@@ -1,0 +1,110 @@
+{
+  "//": "Seeded by `icm compose` from the active profiles. MERGE, do not replace, if you keep other settings here. `permissions.deny` and the PreToolUse hook are harness-enforced; CLAUDE.md is not.",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(ls *)",
+      "Bash(cat .ai_workspace/*)",
+      "Bash(python -m unittest discover -s tests -t .)",
+      "Bash(python -m compileall -q main.py build_plugin.py screen_control tools tests)",
+      "Bash(git blame *)",
+      "Bash(git stash list)"
+    ],
+    "deny": [
+      "Read(./**/.git/objects/**)",
+      "Write(./.ai_workspace/.generated/**)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/id_rsa*)",
+      "Read(./**/local.properties)",
+      "Bash(icm stage *)",
+      "Bash(bash .ai_workspace/bin/icm.sh stage *)",
+      "Bash(icm run *)",
+      "Bash(icm next*)",
+      "Bash(icm done*)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(rm -rf *)",
+      "Bash(git checkout .)",
+      "Bash(git restore .)",
+      "Bash(git rebase *)",
+      "Bash(git commit --amend *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Monitor|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stage-write-guard.sh\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/icm-sync.sh\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/icm-context.sh\" prompt"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/icm-context.sh\" subagent"
+          }
+        ]
+      }
+    ],
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/icm-telemetry.sh\" loaded",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/icm-telemetry.sh\" end"
+          }
+        ]
+      }
+    ]
+  }
+}
