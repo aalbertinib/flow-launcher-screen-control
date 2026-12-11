@@ -218,11 +218,11 @@ class _PluginResult(Result["ScreenControlPlugin"]):
             if plugin.feedback is not None and plugin.feedback.busy:
                 plugin.feedback = None
 
-    async def _before(self, screens: list[Screen]) -> list[Screen]:
+    async def _before(self, screens: list[Screen], fresh: bool = False) -> list[Screen]:
         """Latest known values of ``screens`` (to undo a change), else the shown ones."""
         assert self.plugin is not None
         try:
-            current = {s.key: s for s in await self.plugin.service.screens()}
+            current = {s.key: s for s in await self.plugin.service.screens(fresh=fresh)}
         except Win32Error:
             current = {}
         return [current.get(s.key, s) for s in screens]
@@ -363,7 +363,7 @@ class HdrResult(_PluginResult):
         assert self.plugin is not None
         failures: list[str] = []
         changed: list[Screen] = []
-        before = await self._before(self.screens)
+        before = await self._before(self.screens, fresh=True)
         switching = [
             s.key for s in before
             if s.hdr and s.hdr.supported and (self.enable is None or s.hdr.enabled != self.enable)
@@ -388,7 +388,9 @@ class HdrResult(_PluginResult):
         if failures:
             await self._notify("HDR change failed:\n" + "\n".join(failures))
         if changed:
-            restore = {s.key: current_settings(s, ("hdr",)) for s in changed}
+            # Levels too: the monitor loads its own for the new mode, and undo must
+            # not leave them (or a later change made in that mode) in the old one.
+            restore = {s.key: current_settings(s) for s in changed}
             states = {not (s.hdr and s.hdr.enabled) for s in changed}
             what = f"HDR {'on' if states.pop() else 'off'}" if len(states) == 1 else "HDR switched"
             scope = changed[0].title if len(changed) == 1 else f"{len(changed)} screens"
@@ -462,10 +464,14 @@ class ProfileResult(_PluginResult):
 
     async def callback(self) -> ExecuteResponse:
         assert self.plugin is not None
-        before = await self._before(self.screens)
+        before = await self._before(self.screens, fresh=True)
         plan = profile_plan(self.profile, before)
-        restore = {s.key: current_settings(s, tuple(plan[s.key])) for s in before if s.key in plan}
         switching = hdr_switches(plan, before)
+        # A screen switching HDR loads its own levels for the new mode: undo restores all of them.
+        restore = {
+            s.key: current_settings(s) if s in switching else current_settings(s, tuple(plan[s.key]))
+            for s in before if s.key in plan
+        }
         async with self._working(
             f"Applying profile “{self.name}”", _switching_sub(switching), show=bool(switching)
         ):
@@ -490,7 +496,7 @@ class SaveProfileResult(_PluginResult):
 
     async def callback(self) -> ExecuteResponse:
         assert self.plugin is not None
-        current = await self.plugin.service.screens(max_age=0)  # fresh values, not the cache
+        current = await self.plugin.service.screens(fresh=True)  # not the cache
         settings: dict[str, dict] = {}
         for s in current:
             entry: dict = {}

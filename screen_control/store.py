@@ -78,7 +78,7 @@ def _valid_settings(raw: Any) -> dict[str, dict[str, Any]]:
         entry: dict[str, Any] = {}
         for feature in ("brightness", "contrast"):
             value = values.get(feature)
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and (isinstance(value, int) or math.isfinite(value)):
                 entry[feature] = max(0, min(100, round(value)))
         if isinstance(values.get("hdr"), bool):
             entry["hdr"] = values["hdr"]

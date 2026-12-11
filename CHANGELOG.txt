@@ -1,3 +1,16 @@
+v1.2.3
+
+- HDR switches no longer leave the wrong brightness or contrast: HDR switches before levels are written,
+  the plugin waits for the monitor to re-sync (3.5 s), reads the levels back and writes again any the
+  monitor replaced with its own for the new mode. A level the monitor keeps anyway (some lock contrast
+  in HDR) is reported instead of claimed applied
+- Undo after an HDR switch (toggle or profile) restores the levels of the previous mode too
+- Saving a profile, the settings panel and undo use freshly read values, not ones up to 2 minutes old
+- A busy banner shows while HDR switches
+- A monitor busy re-syncing no longer shows as "not answering" for a minute
+- Two monitors with the same EDID serial number no longer share nicknames and profile settings
+- A huge number in a hand-edited profile or a panel request no longer breaks every search
+
 v1.2.2
 
 - Flow's keyword list shows ScreenControl once (sc), not once per upper and lower case variant.
