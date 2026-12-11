@@ -64,7 +64,7 @@ class PanelError(Exception):
 
 
 def _level(value: Any) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
         raise PanelError("Values must be numbers from 0 to 100")
     return max(0, min(100, round(value)))
 
@@ -99,7 +99,7 @@ class PanelApi:
     async def state(self, fresh: bool = False) -> dict[str, Any]:
         store = self.plugin.store
         try:
-            screens = await self.plugin.service.screens(max_age=0 if fresh else 4.0)
+            screens = await self.plugin.service.screens(fresh=fresh)
         except Win32Error as e:
             raise PanelError(e.message) from None
         profiles = store.profiles()

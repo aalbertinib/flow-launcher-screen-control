@@ -205,7 +205,7 @@ class _FakeService:
         self.list = list(SCREENS)
         self.applied: list[dict] = []
 
-    async def screens(self, max_age: float = 4.0):  # noqa: ANN201
+    async def screens(self, max_age: float = 4.0, *, fresh: bool = False):  # noqa: ANN201
         return list(self.list)
 
     def _set(self, key: str, **changes) -> None:  # noqa: ANN003
@@ -355,6 +355,28 @@ class ActionFeedbackTests(unittest.TestCase):
             _run(ProfileResult("gaming", CUSTOM["gaming"], SCREENS), plugin)
             self.assertEqual(plugin.feedback.title, "Applied profile “gaming”")
             self.assertEqual(plugin.feedback.restore, {"path1": {"brightness": 40}, "path2": {"brightness": 40}})
+
+    def test_undo_of_an_hdr_switch_restores_the_levels_of_the_old_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc hdr on")
+            off = [replace(s, hdr=replace(s.hdr, enabled=False)) for s in SCREENS[:1]]
+            plugin.service.list = off + SCREENS[1:]
+            _run(HdrResult(off, True), plugin)
+            # The monitor loads its own HDR levels, then the user changes one in HDR.
+            plugin.service._set("path1", brightness=Level(50), contrast=Level(20))
+            _run(LevelResult(off, Feature.BRIGHTNESS, value=60), plugin)
+            self.assertEqual(plugin.feedback.restore, {"path1": {"brightness": 40, "contrast": 70, "hdr": False}})
+
+    def test_profile_switching_hdr_restores_every_level_on_undo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc movie")
+            off = [replace(s, hdr=replace(s.hdr, enabled=False)) for s in SCREENS]
+            plugin.service.list = off
+            _run(ProfileResult("movie", {"*": {"hdr": True, "brightness": 80}}, off), plugin)
+            self.assertEqual(
+                plugin.feedback.restore,
+                {k: {"brightness": 40, "contrast": 70, "hdr": False} for k in ("path1", "path2")},
+            )
 
     def test_applying_an_active_profile_offers_no_undo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
