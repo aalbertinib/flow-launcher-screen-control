@@ -46,7 +46,7 @@ pm install ScreenControl
 Install a specific release straight from Flow ([all releases](https://github.com/aalbertinib/flow-launcher-screen-control/releases)):
 
 ```
-pm install https://github.com/aalbertinib/flow-launcher-screen-control/releases/download/v1.2.3/Flow.Launcher.Plugin.ScreenControl.zip
+pm install https://github.com/aalbertinib/flow-launcher-screen-control/releases/download/v1.2.4/Flow.Launcher.Plugin.ScreenControl.zip
 ```
 
 Or by hand: extract the release zip into `%APPDATA%\FlowLauncher\Plugins\ScreenControl`
@@ -138,6 +138,8 @@ Add any of these to a command to aim it at one screen:
 - its name, brand or nickname: `lg`, `fq320`, `gaming`
 - its position: `left`, `right`, `top`, `bottom`, `middle`, `primary`
 - its connection: `hdmi`, `dp`, `internal`
+- the graphics card output it is plugged into, shown on each screen: `hdmi-1`, `dp-2`
+  (optionally after `output` or `o`: `sc o dp-2 50`)
 
 For example `sc left 40`, `sc lg c 60`, `sc hdmi hdr off`.
 

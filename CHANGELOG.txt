@@ -1,3 +1,9 @@
+v1.2.4
+
+- Pick a screen by the graphics card output it is plugged into: sc hdmi-1, sc dp-2 50,
+  or with the command word: sc output hdmi-1, sc o dp-2. Each screen shows its output (HDMI-1, DP-2...)
+  in place of the bare connection, and Ctrl+C copies it
+
 v1.2.3
 
 - HDR switches no longer leave the wrong brightness or contrast: HDR switches before levels are written,

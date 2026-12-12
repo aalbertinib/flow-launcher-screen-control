@@ -350,3 +350,45 @@ class ViewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OutputTests(unittest.TestCase):
+    """Screens picked by the graphics card output they are plugged into (HDMI-1, DP-2)."""
+
+    def test_windows_numbers_only_outputs_of_a_type_there_are_several_of(self) -> None:
+        from dataclasses import replace
+
+        only = replace(_screen(1, "A", ""), connector_instance=0)  # the GPU's only HDMI output
+        second = replace(_screen(2, "B", ""), connection="DisplayPort", connector_instance=2)
+        self.assertEqual(only.output, "HDMI-1")
+        self.assertEqual(second.output, "DP-2")
+
+    def test_unknown_or_built_in_outputs_have_no_label(self) -> None:
+        from dataclasses import replace
+
+        self.assertEqual(_screen(1, "A", "").output, "")  # Windows did not say
+        self.assertEqual(replace(_screen(1, "A", ""), connection="eDP", connector_instance=0).output, "")
+
+    def test_output_replaces_the_connection_in_the_tags(self) -> None:
+        from dataclasses import replace
+
+        s = replace(_screen(1, "A", ""), connector_instance=1)
+        self.assertIn("HDMI-1", s.tags)
+        self.assertNotIn("HDMI", s.tags)
+
+    def test_output_word_and_its_shortcut_pick_by_output(self) -> None:
+        for text in ("output hdmi-2", "o hdmi-2", "out hdmi-2", "hdmi-2"):
+            self.assertEqual(parse_query(text).filters, ["hdmi-2"], text)
+        q = parse_query("o dp-1 50")
+        self.assertEqual((q.action, q.filters, q.value), (Action.LEVEL, ["dp-1"], 50))
+
+    def test_p_still_means_profile(self) -> None:
+        self.assertIs(parse_query("p").action, Action.PROFILE)
+
+    def test_output_picks_the_right_screen(self) -> None:
+        from dataclasses import replace
+
+        screens = [replace(_screen(1, "LG", "left"), connector_instance=1), replace(_screen(2, "LG", "right"), connector_instance=2)]
+        titles = [r.title for r in build_results(parse_query("o hdmi-2"), screens, "sc")]
+        self.assertTrue(any("2 · LG" in (t or "") for t in titles), titles)
+        self.assertFalse(any("1 · LG" in (t or "") for t in titles), titles)

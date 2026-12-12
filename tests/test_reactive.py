@@ -50,9 +50,9 @@ class CustomProfileParseTests(unittest.TestCase):
         self.assertEqual(parse_query("gaming 50", CUSTOM).action, Action.LEVEL)  # not the exact name
 
     def test_names_that_already_mean_something_are_refused(self) -> None:
-        for name in ("hdr", "c", "50", "#2", "name x", "profile", "id", "reset", "all", "on"):
+        for name in ("hdr", "c", "50", "#2", "name x", "profile", "id", "reset", "all", "on", "o", "output"):
             self.assertIsNotNone(profile_name_problem(name), name)
-        for name in ("gaming", "night", "work late", "o"):
+        for name in ("gaming", "night", "work late", "q"):
             self.assertIsNone(profile_name_problem(name), name)
 
 
