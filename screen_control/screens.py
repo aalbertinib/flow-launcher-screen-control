@@ -106,6 +106,9 @@ class Screen:
     diagonal_inches: float | None
     serial: str | None
     hdr: displayconfig.HdrState | None
+    connector_instance: int | None = None
+    """Windows' number for the output among those of its type on the GPU: 0 when it is
+    the only one of that type, else 1, 2... (DISPLAYCONFIG_TARGET_DEVICE_NAME)."""
     brightness: Level = field(default_factory=Level)
     contrast: Level = field(default_factory=Level)
     identity: str = ""
@@ -126,6 +129,14 @@ class Screen:
         return self.identity or self.key
 
     @property
+    def output(self) -> str:
+        """The GPU output it is plugged into, e.g. ``HDMI-2`` (``""`` when unknown or built in)."""
+        kind = _OUTPUT_LABELS.get(self.connection)
+        if kind is None or self.connector_instance is None:
+            return ""
+        return f"{kind}-{self.connector_instance or 1}"
+
+    @property
     def tags(self) -> list[str]:
         """Short human hints that tell identical-looking screens apart."""
 
@@ -140,7 +151,7 @@ class Screen:
             tags.append(f"{self.width}×{self.height}")
         if self.refresh_hz:
             tags.append(f"{self.refresh_hz:.0f} Hz")
-        tags.append(_SHORT_CONNECTION.get(self.connection, self.connection))
+        tags.append(self.output or _SHORT_CONNECTION.get(self.connection, self.connection))
         return tags
 
     @property
@@ -152,6 +163,7 @@ class Screen:
             self.vendor,
             self.position,
             self.connection,
+            self.output,
             "primary" if self.primary else "secondary",
             "internal builtin laptop" if self.internal else "external",
         ]
@@ -163,6 +175,7 @@ class Screen:
 
 
 _SHORT_CONNECTION = {"DisplayPort": "DP", "Wired (indirect)": "Indirect"}
+_OUTPUT_LABELS = {"HDMI": "HDMI", "DisplayPort": "DP", "USB-C": "USB-C", "DVI": "DVI", "VGA": "VGA"}
 
 
 def describe_positions(rects: Sequence[tuple[int, int, int, int]]) -> list[str]:
@@ -306,6 +319,7 @@ class _Hardware:
                     diagonal_inches=info.diagonal_inches if info else None,
                     serial=info.serial_number if info else None,
                     hdr=hdr,
+                    connector_instance=p.connector_instance,
                     identity=(
                         f"{info.manufacturer_id}{info.product_code:04X}#{info.serial_number}"
                         if info and info.serial_number

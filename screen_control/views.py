@@ -79,6 +79,7 @@ def _details(s: Screen) -> str:
         f"Screen {s.number}: {s.name}",
         f"Vendor: {s.vendor or 'unknown'}" + (f" · Serial: {s.serial}" if s.serial else ""),
         " · ".join(s.tags),
+        *([f"Output: {s.output} on the graphics card"] if s.output else []),
         f"Brightness: {s.brightness.value if s.brightness.ok else s.brightness.error}",
         f"Contrast: {s.contrast.value if s.contrast.ok else s.contrast.error}",
         _hdr_label(s),
@@ -109,6 +110,7 @@ class _Builder:
 _COMPLETIONS = (
     ("profile ", "List, apply or save profiles"),
     ("name ", "Give a screen a nickname"),
+    ("output ", "Pick a screen by its graphics card output (hdmi-1, dp-2)"),
     ("settings", "Open the settings panel: profiles, nicknames, values"),
     ("reset", "Restart monitor communication and clear caches"),
     ("help", "Every command with examples"),
@@ -539,12 +541,13 @@ def _identify(b: _Builder, selected: list[Screen], all_screens: list[Screen]) ->
 
 _HELP: tuple[tuple[str, str, str, str], ...] = (
     # (query to fill in, title, description, icon)
-    ("", "sc", "List your screens with brightness, contrast, HDR, position, size and connection", ICON_APP),
+    ("", "sc", "List your screens with brightness, contrast, HDR, position, size and output", ICON_APP),
     ("brightness ", "sc 50 · sc +10 · sc -10", "Brightness: exact or relative value, then pick all screens or one", ICON_BRIGHTNESS),
     ("contrast ", "sc c 70 · sc c +5", "Contrast: same as brightness (c, con, contrast)", ICON_CONTRAST),
     ("hdr ", "sc hdr · sc hdr on · sc hdr off", "HDR: switch all screens at once (like Win+Alt+B) or one screen", ICON_HDR),
     ("id", "sc id", "Identify: show a big coloured number on each screen for 3 seconds", ICON_IDENTIFY),
     ("#1 ", "sc #2 · sc lg · sc left · sc hdmi", "Pick a screen by number, name, brand, position (left, right, top, primary) or connection (hdmi, dp)", ICON_ALL),
+    ("output ", "sc o hdmi-1 · sc output dp-2 50", "Pick a screen by the graphics card output it is plugged into (shown on each screen: HDMI-1, DP-2...)", ICON_ALL),
     ("#1 50", "sc #2 80 · sc lg c 40 · sc left hdr on", "Combine a screen with any command", ICON_ALL),
     ("night", "sc day · sc night · sc movie · sc profile", "Profiles: apply saved brightness, contrast and HDR to all screens", ICON_ALL),
     ("profile save ", "sc night save · sc profile save gaming", "Save the current settings of every screen as a profile; then sc gaming applies it", ICON_ALL),

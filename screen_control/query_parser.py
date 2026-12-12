@@ -144,7 +144,7 @@ SETTINGS_WORDS = frozenset(
 
 # What a first word can be short for. Brightness, contrast, HDR and identify have
 # their own prefixes (_setting_for), but count here: "h" stays HDR rather than help.
-_COMMANDS = ("name", "profile", "reset", "settings", "help", "day", "night", "movie")
+_COMMANDS = ("name", "profile", "reset", "settings", "help", "day", "night", "movie", "output")
 _OTHER_WORDS = ("brightness", "contrast", "hdr", "identify")
 
 
@@ -247,7 +247,8 @@ def _parse_command(raw: list[str], low: list[str], profile_names: frozenset[str]
 
 def parse_query(text: str, profile_names: Iterable[str] = ()) -> ParsedQuery:
     """``profile_names``: saved profiles, so ``sc gaming`` applies the "gaming" profile."""
-    special = _parse_special(text.split(), frozenset(profile_names) - BUILTIN_PROFILES)
+    own_profiles = frozenset(profile_names) - BUILTIN_PROFILES
+    special = _parse_special(text.split(), own_profiles)
     if special is not None:
         return special
 
@@ -255,9 +256,11 @@ def parse_query(text: str, profile_names: Iterable[str] = ()) -> ParsedQuery:
     setting: str | None = None
     hdr_pending = False
 
-    for token, typed in zip(text.lower().split(), text.split()):
+    for i, (token, typed) in enumerate(zip(text.lower().split(), text.split())):
         if token in ("all", "*", "everywhere"):
             continue
+        if token == "output" or (i == 0 and _shortened(typed, own_profiles) == "output"):
+            continue  # "sc output hdmi-2", "sc o dp": the words after it pick the screen
         if token in ("windows", "win", "system", "global"):
             continue  # "windows hdr off": the system-wide switch is the default target
 
