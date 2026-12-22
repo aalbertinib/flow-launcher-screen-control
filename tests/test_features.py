@@ -98,6 +98,25 @@ class ProfileTests(unittest.TestCase):
 
 
 class StoreTests(unittest.TestCase):
+    def test_renamed_screen_identity_moves_nickname_and_profile_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            store.save_profile("night", {"old": {"brightness": 0}, "other": {"brightness": 5}})
+            store.set_nickname("old", "Gaming")
+            self.assertTrue(store.rename_identities({"old": "new", "same": "same"}))
+            self.assertEqual(store.profiles()["night"], {"new": {"brightness": 0}, "other": {"brightness": 5}})
+            self.assertEqual(store.nickname("new"), "Gaming")
+            self.assertIsNone(store.nickname("old"))
+            self.assertTrue((Path(tmp) / "screen_control.before-rename.json").exists())
+            self.assertFalse(store.rename_identities({"old": "new"}))
+
+    def test_rename_never_overwrites_the_new_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            store.save_profile("night", {"old": {"brightness": 0}, "new": {"brightness": 9}})
+            self.assertFalse(store.rename_identities({"old": "new"}))
+            self.assertEqual(store.profiles()["night"]["new"], {"brightness": 9})
+
     def test_a_damaged_file_falls_back_on_the_backup(self) -> None:
         for damage in ("{not json", "", "[]"):
             with self.subTest(damage=damage), tempfile.TemporaryDirectory() as tmp:

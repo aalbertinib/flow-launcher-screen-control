@@ -144,7 +144,18 @@ class ScreenControlPlugin(Plugin):
     async def _warm_up(self) -> None:
         # Read the screens while Flow finishes starting, so the first `sc` is instant.
         self.service.warm_up()
+        await self._migrate_identities()
         await self._receive_any_case()
+
+    async def _migrate_identities(self) -> None:
+        """Screens without an EDID serial were saved under their port path: move that to the model id."""
+        try:
+            screens = await self.service.screens()
+            renames = {s.key: s.stable_id for s in screens if s.stable_id != s.key}
+            if self.store.rename_identities(renames):
+                log.info("Moved saved settings of %s to their new screen ids", len(renames))
+        except Exception:
+            log.warning("Could not update saved screen ids", exc_info=True)
 
     async def _receive_any_case(self) -> None:
         """Flow matches keywords exactly, and lists each one it knows: registering "SC" would

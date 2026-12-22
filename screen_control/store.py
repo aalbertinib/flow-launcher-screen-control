@@ -245,6 +245,34 @@ class Store:
                 self._data["nicknames"].pop(identity, None)
             self._save()
 
+    def rename_identities(self, renames: dict[str, str]) -> bool:
+        """Move nicknames and profile entries saved under an old screen identity to its new one.
+
+        Never overwrites an entry already saved under the new identity. True if anything moved."""
+        if not renames:
+            return False
+        with self._changing():
+            data = copy.deepcopy(self._data)
+            moved = False
+            for old, new in renames.items():
+                if old == new:
+                    continue
+                if old in data["nicknames"] and new not in data["nicknames"]:
+                    data["nicknames"][new] = data["nicknames"].pop(old)
+                    moved = True
+                for settings in data["profiles"].values():
+                    if isinstance(settings, dict) and old in settings and new not in settings:
+                        settings[new] = settings.pop(old)
+                        moved = True
+            if moved:
+                try:
+                    shutil.copyfile(self.path, self.path.with_name("screen_control.before-rename.json"))
+                except OSError:
+                    log.exception("Could not copy %s before renaming screens", self.path)
+                self._data = data
+                self._save()
+        return moved
+
     # -- profiles ----------------------------------------------------------
 
     def profiles(self) -> dict[str, dict[str, dict[str, Any]]]:

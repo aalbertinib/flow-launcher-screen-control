@@ -324,9 +324,11 @@ class _Hardware:
                     serial=info.serial_number if info else None,
                     hdr=hdr,
                     connector_instance=p.connector_instance,
+                    # Model alone without a serial: the port in the device path changes with the cable.
                     identity=(
-                        f"{info.manufacturer_id}{info.product_code:04X}#{info.serial_number}"
-                        if info and info.serial_number
+                        f"{info.manufacturer_id}{info.product_code:04X}"
+                        + (f"#{info.serial_number}" if info.serial_number else "")
+                        if info
                         else p.device_path.lower()
                     ),
                 )
