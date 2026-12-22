@@ -1,4 +1,4 @@
-Unreleased
+v1.2.5
 
 - HDR toggles (sc hdr, Enter on a screen) write brightness and contrast back after the switch, like profiles do;
   a level the monitor locks in HDR (LG contrast) is left alone without a warning
@@ -6,6 +6,10 @@ Unreleased
 - Mirrored screens that cannot be told apart are refused instead of writing to the first one
 - Flow's keyword list is asked again if it answers late at startup, instead of logging a warning each launch
 - sc #1 #2 50 and sc c 3.5 now say what is wrong
+- A screen with no serial number in its EDID (FQ320) is recognised by its model, not its port, so its nickname and
+  profile levels survive moving the cable; saved ones are moved over (a copy is kept in screen_control.before-rename.json)
+- The undo banner is the second row, not the first: Flow re-selects the first row after each change, so Enter
+  now applies the next value instead of undoing the last one
 
 v1.2.4
 
