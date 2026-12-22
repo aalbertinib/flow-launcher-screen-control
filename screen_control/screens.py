@@ -54,6 +54,7 @@ HDR_VERIFY_AFTER = 1.0
 """After writing levels to a screen whose HDR just switched, read them back this much
 later and write again if the monitor replaced them with its own."""
 HDR_RECHECK_AFTER = 0.3
+LOCKED_IN_HDR = "the monitor keeps its own value in this HDR mode"
 
 
 class Feature(enum.Enum):
@@ -257,6 +258,9 @@ class _Hardware:
         self._vcp_max: dict[tuple[str, int], int] = {}
         # Monotonic time before which a level write would land in an HDR re-sync.
         self._settled_at = 0.0
+        # HDR state per screen at the last look: a change nobody here made (Win+Alt+B)
+        # starts the same settle window, or reads would catch the monitor mid re-sync.
+        self._hdr_seen: dict[str, bool] = {}
 
     def _edid(self, device_path: str) -> edid.EdidInfo | None:
         if device_path not in self._edid_cache:
@@ -320,20 +324,32 @@ class _Hardware:
                     serial=info.serial_number if info else None,
                     hdr=hdr,
                     connector_instance=p.connector_instance,
+                    # Model alone without a serial: the port in the device path changes with the cable.
                     identity=(
-                        f"{info.manufacturer_id}{info.product_code:04X}#{info.serial_number}"
-                        if info and info.serial_number
+                        f"{info.manufacturer_id}{info.product_code:04X}"
+                        + (f"#{info.serial_number}" if info.serial_number else "")
+                        if info
                         else p.device_path.lower()
                     ),
                 )
             )
         return _unique_identities(screens)
 
+    def _settled_topology(self, preemptible: bool = False) -> list[Screen]:
+        self._wait_for_hdr_settle(preemptible)
+        screens = self.topology()
+        now = {s.key: s.hdr.enabled for s in screens if s.hdr}
+        seen, self._hdr_seen = self._hdr_seen, now
+        if any(k in seen and seen[k] != v for k, v in now.items()):
+            self._settled_at = time.monotonic() + HDR_SETTLE
+            self._wait_for_hdr_settle(preemptible)
+            screens = self.topology()
+        return screens
+
     def snapshot(self, preemptible: bool = False) -> list[Screen]:
         # Reading a monitor that is still re-syncing after an HDR switch returns
         # stale values or no answer, which would be remembered as a failure.
-        self._wait_for_hdr_settle(preemptible)
-        screens = self.topology()
+        screens = self._settled_topology(preemptible)
         internal_levels: dict[str, int] | None = None
         internal_error: str | None = None
         if any(s.internal for s in screens):
@@ -422,8 +438,7 @@ class _Hardware:
     ) -> dict[str, int | Win32Error]:
         """Apply a change to several screens in parallel. Never raises per screen."""
 
-        self._wait_for_hdr_settle()  # before the topology: handles can change in a re-sync
-        by_key = {s.key: s for s in self.topology()}
+        by_key = {s.key: s for s in self._settled_topology()}  # handles can change in a re-sync
 
         def one(key: str) -> int | Win32Error:
             s = by_key.get(key)
@@ -494,8 +509,7 @@ class _Hardware:
     def apply_settings(self, plan: dict[str, dict]) -> dict[str, list[str]]:
         """Apply {screen key: {"brightness", "contrast", "hdr"}}; return errors per key."""
 
-        self._wait_for_hdr_settle()  # an earlier switch may still be re-syncing
-        by_key = {s.key: s for s in self.topology()}
+        by_key = {s.key: s for s in self._settled_topology()}
         errors: dict[str, list[str]] = {key: [] for key in plan}
 
         # HDR first, one screen at a time: the switch reconfigures the displays and
@@ -509,16 +523,17 @@ class _Hardware:
                 continue
             if s.hdr.enabled != bool(want):
                 try:
-                    self.set_hdr(key, bool(want))
+                    state = self.set_hdr(key, bool(want))
                     switched.add(key)
+                    if state is not None and state.enabled != bool(want):
+                        errors[key].append("HDR: Windows did not apply the change")
                 except Win32Error as e:
                     errors[key].append(f"HDR: {e.message}")
         if switched:
             # The settle window runs from the last switch, so every switched screen
             # (and any other the GPU re-synced with it) is back before the levels.
             # Modes and handles may have changed: read them again afterwards.
-            self._wait_for_hdr_settle()
-            by_key = {s.key: s for s in self.topology()}
+            by_key = {s.key: s for s in self._settled_topology()}
 
         def levels(key: str) -> None:
             s = by_key.get(key)
@@ -560,7 +575,7 @@ class _Hardware:
                 continue
             if abs(held - value) > 1:
                 # Seen on an LG UltraGear: contrast is fixed in HDR, writes are accepted and ignored.
-                errors.append(f"{feature.value}: the monitor keeps its own value in this HDR mode ({held}%)")
+                errors.append(f"{feature.value}: {LOCKED_IN_HDR} ({held}%)")
         return errors
 
     def _read_level(self, s: Screen, feature: Feature) -> int:
@@ -588,6 +603,7 @@ class _Hardware:
         # Any level write that follows (this plan, or the user's next command)
         # waits for the monitor to finish re-syncing.
         self._settled_at = time.monotonic() + HDR_SETTLE
+        self._hdr_seen[key] = new_state.enabled
         return new_state
 
 
@@ -615,7 +631,10 @@ class _PhysicalHandle:
                 return physical[interfaces.index(s.key)].handle
         except Exception:
             log.exception("Could not pair physical monitors")
-        return physical[0].handle
+        # Guessing would write to the other screen.
+        self._cm.__exit__(None, None, None)
+        self._cm = None
+        raise Win32Error("Could not tell which of the mirrored screens this is")
 
     def __exit__(self, *exc: object) -> None:
         if self._cm is not None:

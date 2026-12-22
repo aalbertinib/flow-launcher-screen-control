@@ -12,6 +12,13 @@ from screen_control.win32.edid import device_instance_id, parse_edid
 
 
 class ParserTests(unittest.TestCase):
+    def test_two_different_screens_is_an_error(self) -> None:
+        self.assertEqual(parse_query("#1 #2 50").error, "Pick one screen at a time")
+        self.assertIsNone(parse_query("#2 #2 50").error)
+
+    def test_decimal_values_say_whole_number(self) -> None:
+        self.assertIn("whole number", parse_query("c 3.5").error)
+
     def test_empty_is_overview(self) -> None:
         q = parse_query("")
         self.assertIs(q.action, Action.OVERVIEW)

@@ -173,18 +173,20 @@ class LivePreviewTests(unittest.TestCase):
 
 
 class BannerTests(unittest.TestCase):
-    def test_banner_comes_first_and_undoes(self) -> None:
+    def test_undo_banner_is_second_so_the_first_row_keeps_the_focus(self) -> None:
         fb = Feedback("Brightness 50% — all 2 screens", "Was 1: ☀ 40%", "sc 50", restore={"path1": {"brightness": 40}})
         results = rows("50", feedback=fb)
-        self.assertIsInstance(results[0], UndoResult)
-        self.assertEqual(results[0].title, "✓ Brightness 50% — all 2 screens")
-        self.assertIn("Enter: undo", results[0].sub or "")
+        self.assertNotIsInstance(results[0], UndoResult)
+        self.assertIsInstance(results[1], UndoResult)
+        self.assertEqual(results[1].title, "✓ Brightness 50% — all 2 screens")
+        self.assertIn("Enter: undo", results[1].sub or "")
         self.assertGreater(results[0].score, results[1].score)
+        self.assertGreater(results[1].score, results[2].score)
 
     def test_banner_without_undo_is_information(self) -> None:
         results = rows("", feedback=Feedback("Undone: back to the previous values", "", "sc"))
-        self.assertNotIsInstance(results[0], UndoResult)
-        self.assertTrue((results[0].title or "").startswith("✓ "))
+        self.assertNotIsInstance(results[1], UndoResult)
+        self.assertTrue((results[1].title or "").startswith("✓ "))
 
     def test_banner_belongs_to_its_list(self) -> None:
         fb = Feedback("x", "", "sc 50")
@@ -299,11 +301,33 @@ class WorkingBannerTests(unittest.TestCase):
             seen = _banners_during_writes(plugin)
             _run(HdrResult(both_off, True), plugin)
             self.assertEqual(
-                [(w, busy) for w, _, busy in seen], [("hdr:path1", True), ("hdr:path2", True)]
+                [(w, busy) for w, _, busy in seen], [("apply", True), ("apply", True)]
             )
             self.assertTrue(seen[0][1].endswith("(1 of 2)"))
             self.assertTrue(seen[1][1].endswith("(2 of 2)"))
             self.assertEqual(plugin.feedback.title, "HDR on — 2 screens")
+
+    def test_hdr_toggle_writes_the_levels_back_after_the_switch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, _ = _plugin(tmp, "sc hdr on")
+            off = [replace(s, hdr=replace(s.hdr, enabled=False)) for s in SCREENS[:1]]
+            plugin.service.list = off + SCREENS[1:]
+            _run(HdrResult(off, True), plugin)
+            self.assertEqual(plugin.service.applied, [{"path1": {"hdr": True, "brightness": 40, "contrast": 70}}])
+
+    def test_hdr_toggle_ignores_a_level_the_monitor_locks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin, _, notes = _plugin(tmp, "sc hdr on")
+            off = [replace(s, hdr=replace(s.hdr, enabled=False)) for s in SCREENS[:1]]
+            plugin.service.list = off + SCREENS[1:]
+
+            async def locked(plan):  # noqa: ANN001, ANN202
+                return {"path1": ["contrast: the monitor keeps its own value in this HDR mode (70%)"]}
+
+            plugin.service.apply_settings = locked
+            _run(HdrResult(off, True), plugin)
+            self.assertEqual(notes, [])
+            self.assertEqual(plugin.feedback.title, "HDR on — " + off[0].title)
 
     def test_undo_switching_hdr_back_shows_a_busy_banner(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

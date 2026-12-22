@@ -111,6 +111,7 @@ _HDR_WORDS: dict[str, HdrMode] = {
 }
 _NUMBER = re.compile(r"^([+-]?)(\d{1,4})%?$")
 _SCREEN = re.compile(r"^#(\d{1,2})$")
+_DECIMAL = re.compile(r"^[+-]?\d+[.,]\d+%?$")
 
 
 def _setting_for(token: str) -> str | None:
@@ -266,7 +267,13 @@ def parse_query(text: str, profile_names: Iterable[str] = ()) -> ParsedQuery:
 
         m = _SCREEN.match(token)
         if m:
+            if q.screen_number is not None and q.screen_number != int(m.group(1)):
+                q.error = "Pick one screen at a time"
             q.screen_number = int(m.group(1))
+            continue
+
+        if _DECIMAL.match(token):
+            q.error = "Use a whole number, e.g. 50, +10 or -10"
             continue
 
         m = _NUMBER.match(token)

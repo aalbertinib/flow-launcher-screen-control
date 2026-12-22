@@ -162,6 +162,7 @@ class Harness:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--python", type=Path, default=FLOW_PY)
     ap.add_argument("--plugin-dir", type=Path, default=ROOT)

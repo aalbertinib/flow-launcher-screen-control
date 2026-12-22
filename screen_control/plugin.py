@@ -144,7 +144,18 @@ class ScreenControlPlugin(Plugin):
     async def _warm_up(self) -> None:
         # Read the screens while Flow finishes starting, so the first `sc` is instant.
         self.service.warm_up()
+        await self._migrate_identities()
         await self._receive_any_case()
+
+    async def _migrate_identities(self) -> None:
+        """Screens without an EDID serial were saved under their port path: move that to the model id."""
+        try:
+            screens = await self.service.screens()
+            renames = {s.key: s.stable_id for s in screens if s.stable_id != s.key}
+            if self.store.rename_identities(renames):
+                log.info("Moved saved settings of %s to their new screen ids", len(renames))
+        except Exception:
+            log.warning("Could not update saved screen ids", exc_info=True)
 
     async def _receive_any_case(self) -> None:
         """Flow matches keywords exactly, and lists each one it knows: registering "SC" would
@@ -154,11 +165,16 @@ class ScreenControlPlugin(Plugin):
             return  # already global
         try:
             own: list[str] = []
-            try:
-                plugins = await asyncio.wait_for(self.api.get_all_plugins(), 3.0)
-                own = next((p.keywords or [] for p in plugins if p.id == self.metadata.id), [])
-            except Exception:
-                log.warning("Could not read the keywords in use", exc_info=True)
+            for attempt in range(3):  # Flow is often still starting up: its answer comes late
+                try:
+                    plugins = await asyncio.wait_for(self.api.get_all_plugins(), 3.0)
+                    own = next((p.keywords or [] for p in plugins if p.id == self.metadata.id), [])
+                    break
+                except Exception:
+                    if attempt == 2:
+                        log.warning("Could not read the keywords in use", exc_info=True)
+                    else:
+                        await asyncio.sleep(5.0)
             if GLOBAL_KEYWORD not in own:  # a restarted plugin process has it already
                 await asyncio.wait_for(self.api.add_keyword(self.metadata.id, GLOBAL_KEYWORD), 3.0)
         except Exception:
