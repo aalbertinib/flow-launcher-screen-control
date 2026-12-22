@@ -173,18 +173,20 @@ class LivePreviewTests(unittest.TestCase):
 
 
 class BannerTests(unittest.TestCase):
-    def test_banner_comes_first_and_undoes(self) -> None:
+    def test_undo_banner_is_second_so_the_first_row_keeps_the_focus(self) -> None:
         fb = Feedback("Brightness 50% — all 2 screens", "Was 1: ☀ 40%", "sc 50", restore={"path1": {"brightness": 40}})
         results = rows("50", feedback=fb)
-        self.assertIsInstance(results[0], UndoResult)
-        self.assertEqual(results[0].title, "✓ Brightness 50% — all 2 screens")
-        self.assertIn("Enter: undo", results[0].sub or "")
+        self.assertNotIsInstance(results[0], UndoResult)
+        self.assertIsInstance(results[1], UndoResult)
+        self.assertEqual(results[1].title, "✓ Brightness 50% — all 2 screens")
+        self.assertIn("Enter: undo", results[1].sub or "")
         self.assertGreater(results[0].score, results[1].score)
+        self.assertGreater(results[1].score, results[2].score)
 
     def test_banner_without_undo_is_information(self) -> None:
         results = rows("", feedback=Feedback("Undone: back to the previous values", "", "sc"))
-        self.assertNotIsInstance(results[0], UndoResult)
-        self.assertTrue((results[0].title or "").startswith("✓ "))
+        self.assertNotIsInstance(results[1], UndoResult)
+        self.assertTrue((results[1].title or "").startswith("✓ "))
 
     def test_banner_belongs_to_its_list(self) -> None:
         fb = Feedback("x", "", "sc 50")

@@ -171,6 +171,7 @@ def _select(
 
 def build_results(parsed: ParsedQuery, screens: list[Screen], keyword: str, *args, **kwargs) -> list[Result]:
     results = _build_results(parsed, screens, keyword, *args, **kwargs)
+    _rescore(results)
     if parsed.shortened:
         _also_screens(_Builder(keyword, results), parsed.shortened, screens)
     return finalize(results)
@@ -199,13 +200,36 @@ def _build_results(
     customized: frozenset[str] = frozenset(),
     feedback: Feedback | None = None,
 ) -> list[Result]:
+    results = _build_body(parsed, screens, keyword, profiles, customized, feedback)
+    if feedback is not None and not feedback.busy and screens:
+        # Second, not first: Flow selects the first row again after every refresh, so Enter
+        # would undo (or do nothing) instead of applying the next value.
+        banner = _Builder(keyword)
+        _feedback(banner, feedback)
+        results.insert(min(1, len(results)), banner.results[0])
+    return results
+
+
+def _rescore(results: list[Result]) -> None:
+    for i, r in enumerate(results):
+        r.score = _TOP_SCORE - i * _SCORE_STEP
+
+
+def _build_body(
+    parsed: ParsedQuery,
+    screens: list[Screen],
+    keyword: str,
+    profiles: dict[str, dict] | None = None,
+    customized: frozenset[str] = frozenset(),
+    feedback: Feedback | None = None,
+) -> list[Result]:
     b = _Builder(keyword)
     if not screens:
         b.error("No screens found", "Windows did not report any active display")
         return b.results
     if profiles is None:
         profiles = DEFAULT_PROFILES
-    if feedback is not None:
+    if feedback is not None and feedback.busy:
         _feedback(b, feedback)
     if parsed.error:
         b.error(parsed.error, "Examples: 50 · +10 · c 70 · hdr on · #2 80 · id")
