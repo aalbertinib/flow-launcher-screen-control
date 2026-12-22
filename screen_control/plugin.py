@@ -154,11 +154,16 @@ class ScreenControlPlugin(Plugin):
             return  # already global
         try:
             own: list[str] = []
-            try:
-                plugins = await asyncio.wait_for(self.api.get_all_plugins(), 3.0)
-                own = next((p.keywords or [] for p in plugins if p.id == self.metadata.id), [])
-            except Exception:
-                log.warning("Could not read the keywords in use", exc_info=True)
+            for attempt in range(3):  # Flow is often still starting up: its answer comes late
+                try:
+                    plugins = await asyncio.wait_for(self.api.get_all_plugins(), 3.0)
+                    own = next((p.keywords or [] for p in plugins if p.id == self.metadata.id), [])
+                    break
+                except Exception:
+                    if attempt == 2:
+                        log.warning("Could not read the keywords in use", exc_info=True)
+                    else:
+                        await asyncio.sleep(5.0)
             if GLOBAL_KEYWORD not in own:  # a restarted plugin process has it already
                 await asyncio.wait_for(self.api.add_keyword(self.metadata.id, GLOBAL_KEYWORD), 3.0)
         except Exception:

@@ -12,7 +12,7 @@ from flogin import ExecuteResponse, Glyph, ProgressBar, Result, ResultConstructo
 
 from . import identify
 from .feedback import Feedback, merge_restore
-from .screens import Feature, Screen
+from .screens import LOCKED_IN_HDR, Feature, Screen
 from .win32 import Win32Error
 
 if TYPE_CHECKING:
@@ -374,17 +374,26 @@ class HdrResult(_PluginResult):
                     n = switching.index(screen.key) + 1
                     of = f" ({n} of {len(switching)})" if len(switching) > 1 else ""
                     await step(f"Switching HDR — {screen.title}{of}", HDR_WAIT_HINT)
+                wanted = (not (screen.hdr and screen.hdr.enabled)) if self.enable is None else self.enable
                 try:
-                    state = await self.plugin.service.set_hdr(screen.key, self.enable)
+                    if screen.key in switching:
+                        # The monitor loads its own levels for the new mode: write the old ones back.
+                        plan = {screen.key: {"hdr": wanted, **current_settings(screen, ("brightness", "contrast"))}}
+                        errors = await self.plugin.service.apply_settings(plan)
+                        problems = [e for e in errors.get(screen.key, []) if LOCKED_IN_HDR not in e]
+                        if problems:
+                            failures.append(f"{screen.title}: {'; '.join(problems)}")
+                            continue
+                    else:
+                        state = await self.plugin.service.set_hdr(screen.key, self.enable)
+                        if state.enabled != wanted:
+                            failures.append(f"{screen.title}: Windows did not apply the change")
+                        continue
                 except Win32Error as e:
                     log.warning("HDR change on %s failed: %s", screen.name, e)
                     failures.append(f"{screen.title}: {e.message}")
                     continue
-                wanted = (not (screen.hdr and screen.hdr.enabled)) if self.enable is None else self.enable
-                if state.enabled != wanted:
-                    failures.append(f"{screen.title}: Windows did not apply the change")
-                elif screen.hdr and screen.hdr.enabled != wanted:
-                    changed.append(screen)
+                changed.append(screen)
         if failures:
             await self._notify("HDR change failed:\n" + "\n".join(failures))
         if changed:

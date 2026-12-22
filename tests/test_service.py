@@ -266,6 +266,45 @@ class DdcFailureTests(unittest.TestCase):
         self.assertFalse(s.contrast.ok)
 
 
+class ExternalSwitchTests(unittest.TestCase):
+    def test_hdr_changed_outside_starts_the_settle_window(self) -> None:
+        hw = _Hardware()
+        states = iter([[_screen(1, "A", "", hdr=False)], [_screen(1, "A", "", hdr=True)], [_screen(1, "A", "", hdr=True)]])
+        waits: list[float] = []
+        with mock.patch.object(hw, "topology", lambda: next(states)), mock.patch.object(
+            hw, "_wait_for_hdr_settle", lambda *_: waits.append(hw._settled_at)
+        ):
+            hw._settled_topology()
+            before = time.monotonic()
+            hw._settled_topology()
+        hw._pool.shutdown()
+        self.assertGreaterEqual(waits[-1], before + screens_mod.HDR_SETTLE - 0.5)
+
+    def test_unchanged_hdr_does_not_wait(self) -> None:
+        hw = _Hardware()
+        with mock.patch.object(hw, "topology", lambda: [_screen(1, "A", "", hdr=True)]):
+            hw._settled_topology()
+            hw._settled_topology()
+        hw._pool.shutdown()
+        self.assertEqual(hw._settled_at, 0.0)
+
+
+class MirroredScreenTests(unittest.TestCase):
+    def test_unpaired_mirrored_screens_refuse_instead_of_guessing(self) -> None:
+        phys = [ddc.PhysicalMonitor(1, "a"), ddc.PhysicalMonitor(2, "b")]
+
+        @contextmanager
+        def fake_open(_hmonitor: int):  # noqa: ANN202
+            yield phys
+
+        with mock.patch.object(ddc, "open_physical_monitors", fake_open), mock.patch.object(
+            screens_mod.gdi, "enum_attached_monitor_interfaces", lambda _name: ["x"]
+        ):
+            with self.assertRaises(Win32Error):
+                with screens_mod._PhysicalHandle(_screen(1, "A", "")):
+                    pass
+
+
 class HdrOrderTests(unittest.TestCase):
     def setUp(self) -> None:
         # The read-back after a switch has its own tests (RewriteAfterSwitchTests).

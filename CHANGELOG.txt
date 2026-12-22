@@ -1,3 +1,12 @@
+Unreleased
+
+- HDR toggles (sc hdr, Enter on a screen) write brightness and contrast back after the switch, like profiles do;
+  a level the monitor locks in HDR (LG contrast) is left alone without a warning
+- An HDR switch made outside the plugin (Win+Alt+B) makes it wait for the monitor to re-sync before reading or writing
+- Mirrored screens that cannot be told apart are refused instead of writing to the first one
+- Flow's keyword list is asked again if it answers late at startup, instead of logging a warning each launch
+- sc #1 #2 50 and sc c 3.5 now say what is wrong
+
 v1.2.4
 
 - Pick a screen by the graphics card output it is plugged into: sc hdmi-1, sc dp-2 50,
